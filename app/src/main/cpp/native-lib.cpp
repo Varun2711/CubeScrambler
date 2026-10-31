@@ -1,10 +1,22 @@
 #include <jni.h>
 #include <string>
-#include <GLES3/gl3.h>
-extern "C" JNIEXPORT jstring JNICALL
-Java_com_varun_cubescrambler_MainActivity_stringFromJNI(
-        JNIEnv* env,
-        jobject /* this */) {
-    std::string hello = "Hello from C++";
-    return env->NewStringUTF(hello.c_str());
+#include "CubeRenderer.h"
+
+
+static CubeRenderer renderer;
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeInit(JNIEnv* env, jobject /* this */) {
+    renderer.init();
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeResize(JNIEnv* env, jobject /* this */, jint width, jint height) {
+    renderer.resize(height, width);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeRender(JNIEnv* env, jobject /* this */) {
+    renderer.render();
+}
+
