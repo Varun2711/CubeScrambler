@@ -2,7 +2,9 @@ package com.varun.cubescrambler
 
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
-import android.widget.TextView
+import android.opengl.GLSurfaceView
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
 import com.varun.cubescrambler.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity() {
@@ -15,15 +17,39 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Example of a call to a native method
-        binding.sampleText.text = stringFromJNI()
+        binding.glSurfaceView.setEGLContextClientVersion(3)
+        binding.glSurfaceView.setRenderer(object : GLSurfaceView.Renderer {
+            override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+                nativeInit()
+            }
+
+            override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+                nativeResize(width, height)
+            }
+
+            override fun onDrawFrame(gl: GL10?) {
+                nativeRender()
+            }
+        })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        binding.glSurfaceView.onResume()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        binding.glSurfaceView.onPause()
     }
 
     /**
      * A native method that is implemented by the 'cubescrambler' native library,
      * which is packaged with this application.
      */
-    external fun stringFromJNI(): String
+    external fun nativeInit()
+    external fun nativeResize(width: Int, height: Int)
+    external fun nativeRender()
 
     companion object {
         // Used to load the 'cubescrambler' library on application startup.
