@@ -20,3 +20,8 @@ Java_com_varun_cubescrambler_MainActivity_nativeRender(JNIEnv* env, jobject /* t
     renderer.render();
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeOnTouchDrag(JNIEnv* env, jobject /* this */, jfloat dx, jfloat dy) {
+    renderer.onTouchDrag(dx, dy);
+}
+

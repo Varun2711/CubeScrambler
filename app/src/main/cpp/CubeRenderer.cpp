@@ -66,6 +66,14 @@ void CubeRenderer::render() {
     glUseProgram(shaderProgram);
     glBindVertexArray(vao);
 
+    const float radius = 4.5f;
+    Vec3 eye = {
+            radius * cos(pitch) * sin(yaw),
+            radius * sin(pitch),
+            radius * cos(pitch) * cos(yaw)
+    };
+
+    Mat4: viewMatrix = Mat4::lookAt(eye, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f});
     Mat4 model = Mat4::identity();
     Mat4 mvp = projectionMatrix * viewMatrix * model;
 
@@ -79,5 +87,13 @@ void CubeRenderer::render() {
     }
 
     glBindVertexArray(0);
+}
+
+void CubeRenderer::onTouchDrag(float dx, float dy) {
+    yaw -= dx * sensitivity;
+    pitch += dy * sensitivity;
+
+    if (pitch > 1.4f) pitch = 1.4f;
+    if (pitch < -1.4f) pitch = -1.4f;
 }
 

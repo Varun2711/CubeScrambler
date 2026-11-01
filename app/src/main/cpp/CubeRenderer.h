@@ -8,6 +8,7 @@ public:
     void init();
     void resize(int height, int width);
     void render();
+    void onTouchDrag(float dx, float dy);
 
 private:
     GLuint shaderProgram;
@@ -21,6 +22,10 @@ private:
 
     Mat4 projectionMatrix = Mat4::identity();
     Mat4 viewMatrix = Mat4::identity();
+
+    float yaw = 0.65f;
+    float pitch = 0.45f;
+    const float sensitivity = 0.005;
 };
 
 

@@ -3,6 +3,7 @@ package com.varun.cubescrambler
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.opengl.GLSurfaceView
+import android.view.MotionEvent
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import com.varun.cubescrambler.databinding.ActivityMainBinding
@@ -10,6 +11,8 @@ import com.varun.cubescrambler.databinding.ActivityMainBinding
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private var prevX: Float = 0f
+    private var prevY: Float = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,6 +34,20 @@ class MainActivity : AppCompatActivity() {
                 nativeRender()
             }
         })
+
+        binding.glSurfaceView.setOnTouchListener { _, event ->
+            if(event.action == MotionEvent.ACTION_MOVE) {
+                val dx = event.x - prevX
+                val dy = event.y - prevY
+
+                binding.glSurfaceView.queueEvent { nativeOnTouchDrag(dx, dy) }
+            }
+
+            prevX = event.x
+            prevY = event.y
+
+            true
+        }
     }
 
     override fun onResume() {
@@ -50,6 +67,7 @@ class MainActivity : AppCompatActivity() {
     external fun nativeInit()
     external fun nativeResize(width: Int, height: Int)
     external fun nativeRender()
+    external fun nativeOnTouchDrag(dx: Float, dy: Float)
 
     companion object {
         // Used to load the 'cubescrambler' library on application startup.
