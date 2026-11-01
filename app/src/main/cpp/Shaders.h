@@ -3,8 +3,7 @@
 #include <GLES3/gl3.h>
 #include <android/log.h>
 
-const char* VERTEX_SHADER_SRC = R"(
-#version 300 es
+const char* VERTEX_SHADER_SRC = R"(#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUV;
@@ -24,13 +23,12 @@ void main() {
 }
 )";
 
-const char* FRAGMENT_SHADER_SRC = R"(
-#version 300 es
+const char* FRAGMENT_SHADER_SRC = R"(#version 300 es
 
 precision mediump float;
 
 in vec3 vNormal;
-in vec3 vUV;
+in vec2 vUV;
 
 uniform vec3 uStickerColor;
 
