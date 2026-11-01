@@ -49,10 +49,10 @@ void main() {
     // studio lighting (directional light from the top)
     vec3 N = normalize(vNormal);
     vec3 L = normalize(vec3(0.5, 0.8, 0.6));
-    float diff = max(dot(N, L), 0.0);
+    float diff = abs(dot(N, L));
 
     // ambient + diffuse
-    vec3 litColor = baseColor * (0.35 + 0.65 * diff);
+    vec3 litColor = baseColor * (0.75 + 0.25 * diff);
 
     fragColor = vec4(litColor, 1.0);
 }

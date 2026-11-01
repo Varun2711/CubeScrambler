@@ -1,6 +1,29 @@
 #include "CubeRenderer.h"
 #include "Shaders.h"
-#include "CubieMesh.h"
+
+
+void CubeRenderer::resetCube() {
+    int idx = 0;
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            for (int z = -1; z <= 1; ++z) {
+                Cubie& c = cubies[idx++];
+                c.x = x;
+                c.y = y;
+                c.z = z;
+
+                c.rotation = Mat4::identity();
+
+                c.colors[0] = (x ==  1) ? FACE_COLORS[0] : PLASTIC_COLOR; // +X Right
+                c.colors[1] = (x == -1) ? FACE_COLORS[1] : PLASTIC_COLOR; // -X Left
+                c.colors[2] = (y ==  1) ? FACE_COLORS[2] : PLASTIC_COLOR; // +Y Up
+                c.colors[3] = (y == -1) ? FACE_COLORS[3] : PLASTIC_COLOR; // -Y Down
+                c.colors[4] = (z ==  1) ? FACE_COLORS[4] : PLASTIC_COLOR; // +Z Front
+                c.colors[5] = (z == -1) ? FACE_COLORS[5] : PLASTIC_COLOR; // -Z Back
+            }
+        }
+    }
+}
 
 void CubeRenderer::init() {
     glClearColor(0.12f, 0.13f, 0.16f, 1.0f);
@@ -47,6 +70,8 @@ void CubeRenderer::init() {
             Vec3{0.0f, 1.0f, 0.0f}
             );
 
+    // reset the cube
+    resetCube();
 }
 
 void CubeRenderer::resize(int height, int width) {
@@ -66,7 +91,8 @@ void CubeRenderer::render() {
     glUseProgram(shaderProgram);
     glBindVertexArray(vao);
 
-    const float radius = 4.5f;
+    const float radius = 13.5f;
+     //for a single cubie
     Vec3 eye = {
             radius * cos(pitch) * sin(yaw),
             radius * sin(pitch),
@@ -74,18 +100,23 @@ void CubeRenderer::render() {
     };
 
     Mat4: viewMatrix = Mat4::lookAt(eye, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f});
-    Mat4 model = Mat4::identity();
-    Mat4 mvp = projectionMatrix * viewMatrix * model;
 
-    glUniformMatrix4fv(uMVPLoc, 1, GL_FALSE, mvp.m);
-    glUniformMatrix4fv(uModelLoc, 1, GL_FALSE, model.m);
+    for (int i = 0; i < 27; ++i) {
+        const Cubie& cubie = cubies[i];
+        Mat4 model = Mat4::translate(cubie.x, cubie.y, cubie.z) * cubie.rotation;
+        Mat4 mvp = projectionMatrix * viewMatrix * model;
 
-    for (int face = 0; face < 6; ++face) {
-        const Vec3& c = FACE_COLORS[face];
-        glUniform3f(uStickerColorLoc, c.x, c.y, c.z);
-        glDrawArrays(GL_TRIANGLES, face*6, 6);
+        // load model and mvp matrices
+        glUniformMatrix4fv(uMVPLoc, 1, GL_FALSE, mvp.m);
+        glUniformMatrix4fv(uModelLoc, 1, GL_FALSE, model.m);
+
+        // color the cubie
+        for (int face = 0; face < 6; ++face) {
+            const Vec3& c = cubie.colors[face];
+            glUniform3f(uStickerColorLoc, c.x, c.y, c.z);
+            glDrawArrays(GL_TRIANGLES, face*6, 6);
+        }
     }
-
     glBindVertexArray(0);
 }
 

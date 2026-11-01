@@ -2,6 +2,7 @@
 
 #include <GLES3/gl3.h>
 #include "Math3D.h"
+#include "CubieMesh.h"
 
 class CubeRenderer {
 public:
@@ -9,6 +10,7 @@ public:
     void resize(int height, int width);
     void render();
     void onTouchDrag(float dx, float dy);
+    void resetCube();
 
 private:
     GLuint shaderProgram;
@@ -26,6 +28,8 @@ private:
     float yaw = 0.65f;
     float pitch = 0.45f;
     const float sensitivity = 0.005;
+
+    Cubie cubies[27];
 };
 
 
