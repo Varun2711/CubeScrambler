@@ -2,6 +2,44 @@
 #include "Shaders.h"
 
 
+void CubeRenderer::updateAnimation() {
+    if (--waitFrames > 0) {
+        return;
+    }
+    if (!isAnimating && !moveQueue.empty()) {
+        currentMove = moveQueue.front();
+        moveQueue.pop();
+        currentAngle = 0.0f;
+        targetAngle = static_cast<float>(currentMove.quarterTurns) * static_cast<float>(M_PI_2);
+        isAnimating = true;
+    }
+
+    if (isAnimating) {
+        currentAngle += (targetAngle > 0.0f) ? turnSpeed : (targetAngle < 00.0f)? -turnSpeed : 0.0f;
+
+        if (std::abs(currentAngle) >= std::abs(targetAngle)) {
+            Mat4 rot = getRotationMatrix(currentMove.axis, targetAngle);
+            for (auto & c : cubies) {
+                if (isCubeInLayer(c, currentMove.axis, currentMove.layer)) {
+                    auto oldX = static_cast<float>(c.x);
+                    auto oldY = static_cast<float>(c.y);
+                    auto oldZ = static_cast<float>(c.z);
+                    // Rotate the cubie's (x, y, z) grid coordinates to its new {-1, 0, +1} slot
+                    c.x = static_cast<int>(std::round(rot.m[0] * oldX + rot.m[4] * oldY + rot.m[8]  * oldZ));
+                    c.y = static_cast<int>(std::round(rot.m[1] * oldX + rot.m[5] * oldY + rot.m[9]  * oldZ));
+                    c.z = static_cast<int>(std::round(rot.m[2] * oldX + rot.m[6] * oldY + rot.m[10] * oldZ));
+                    // Bake the completed 90/180-deg turn into the cubie's orientation
+                    c.rotation = rot * c.rotation;
+                }
+            }
+
+            currentAngle = 0.0f;
+            isAnimating = false;
+            waitFrames = 90;
+        }
+    }
+}
+
 void CubeRenderer::resetCube() {
     int idx = 0;
     for (int x = -1; x <= 1; ++x) {
@@ -72,6 +110,13 @@ void CubeRenderer::init() {
 
     // reset the cube
     resetCube();
+
+    enqueueMove(0,  1, -1); // R
+    enqueueMove(1,  1, -1); // U
+    enqueueMove(2,  1,  1); // F'
+    enqueueMove(0, -1,  2); // L2
+    enqueueMove(1, -1,  1); // D
+    enqueueMove(2, -1, -1); // B'
 }
 
 void CubeRenderer::resize(int height, int width) {
@@ -84,6 +129,7 @@ void CubeRenderer::resize(int height, int width) {
 }
 
 void CubeRenderer::render() {
+    updateAnimation();
     // clear frame
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -104,6 +150,9 @@ void CubeRenderer::render() {
     for (int i = 0; i < 27; ++i) {
         const Cubie& cubie = cubies[i];
         Mat4 model = Mat4::translate(cubie.x, cubie.y, cubie.z) * cubie.rotation;
+        if (isAnimating && isCubeInLayer(cubie, currentMove.axis, currentMove.layer)) {
+            model = getRotationMatrix(currentMove.axis, currentAngle) * model;
+        }
         Mat4 mvp = projectionMatrix * viewMatrix * model;
 
         // load model and mvp matrices
@@ -127,4 +176,11 @@ void CubeRenderer::onTouchDrag(float dx, float dy) {
     if (pitch > 1.4f) pitch = 1.4f;
     if (pitch < -1.4f) pitch = -1.4f;
 }
+
+
+void CubeRenderer::enqueueMove(int axis, int layer, int quarterTurns) {
+    moveQueue.push(Move{axis, layer, quarterTurns});
+}
+
+
 

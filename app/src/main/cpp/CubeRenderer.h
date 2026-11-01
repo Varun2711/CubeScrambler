@@ -1,6 +1,7 @@
 #pragma once
 
 #include <GLES3/gl3.h>
+#include <queue>
 #include "Math3D.h"
 #include "CubieMesh.h"
 
@@ -11,6 +12,7 @@ public:
     void render();
     void onTouchDrag(float dx, float dy);
     void resetCube();
+    void enqueueMove(int axis, int layer, int quarterTurns);
 
 private:
     GLuint shaderProgram;
@@ -30,6 +32,15 @@ private:
     const float sensitivity = 0.005;
 
     Cubie cubies[27];
+
+    std::queue<Move> moveQueue;
+    bool isAnimating = false;
+    Move currentMove{0, 1, 0};
+    float currentAngle = 0.0f;
+    float targetAngle = 0.0f;
+    const float turnSpeed = 0.12f;
+    void updateAnimation();
+    int waitFrames = 90;
 };
 
 
