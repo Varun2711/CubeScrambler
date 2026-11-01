@@ -36,9 +36,9 @@ out vec4 fragColor;
 
 void main() {
     // Procedural Rounded Sticker SDF (Signed Distance Field)
-    // vUV is in [-1, 1]. Sticker covers inner 82% with corner radius 0.12
-    vec2 d = abs(vUV) - vec2(0.70, 0.70);
-    float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.12;
+    // vUV is in [-1, 1]. Sticker covers inner 95% with corner radius 0.05
+    vec2 d = abs(vUV) - vec2(0.9, 0.9);
+    float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.05;
 
     // smooth anti-aliased edge between sticker
     float isSticker = 1.0 - smoothstep(-0.02, 0.02, dist);
