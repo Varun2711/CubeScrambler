@@ -4,6 +4,7 @@
 
 void Scrambler::generateMoves(int c) {
     moves.clear();
+    currentStep = 0;
 
     int prevAxis = -1;
     int prevLayer = -2;
@@ -18,7 +19,7 @@ void Scrambler::generateMoves(int c) {
         int qt = turnDist(rng);
         do {
             currAxis = axisDist(rng);
-            currLayer = layerDist(rng);
+            currLayer = (layerDist(rng) == 0) ? -1 : 1;
         } while ((currAxis == prevAxis && currLayer == prevLayer) || (currAxis == prevAxis && currAxis == secondPrevAxis));
         secondPrevAxis = prevAxis;
         prevAxis = currAxis;
@@ -35,8 +36,7 @@ bool Scrambler::stepForward(Move &outMove) {
 
     // make the outMove point to the move in current step
     // increment step and return true;
-    Move m = moves[currentStep];
-    outMove = Move{m.axis, m.layer, -m.quarterTurns};
+    outMove = moves[currentStep];
     ++currentStep;
 
     return true;
@@ -50,7 +50,9 @@ bool Scrambler::stepBackward(Move &outMove) {
     // decrement step, then make the outMove point to the move in current step
     // and return true
     --currentStep;
-    outMove = moves[currentStep];
+    Move m = moves[currentStep];
+    outMove = Move{m.axis, m.layer, -m.quarterTurns};
+
 
 
     return true;
