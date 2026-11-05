@@ -1,9 +1,11 @@
 #include <jni.h>
 #include <string>
 #include "CubeRenderer.h"
+#include "Scrambler.h"
 
 
 static CubeRenderer renderer;
+static Scrambler scrambler;
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeInit(JNIEnv* env, jobject /* this */) {
@@ -25,3 +27,36 @@ Java_com_varun_cubescrambler_MainActivity_nativeOnTouchDrag(JNIEnv* env, jobject
     renderer.onTouchDrag(dx, dy);
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeNewScramble(JNIEnv* env, jobject /* this */) {
+    renderer.resetCube();
+    scrambler.generateMoves(20);
+    std::string scrambleStr = scrambler.getScrambleString();
+    return env->NewStringUTF(scrambleStr.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeReset(JNIEnv* env, jobject /* this */) {
+    renderer.resetCube();
+    scrambler.resetSteps();
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeNextStep(JNIEnv* env, jobject /* this */) {
+    Move m{};
+    if (scrambler.stepForward(m)) {
+        renderer.enqueueMove(m.axis, m.layer, m.quarterTurns);
+    }
+
+    return scrambler.getCurrentStep();
+}
+
+extern  "C" JNIEXPORT jint JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativePrevStep(JNIEnv* env, jobject /* this */) {
+    Move m{};
+    if (scrambler.stepBackward(m)) {
+        renderer.enqueueMove(m.axis, m.layer, m.quarterTurns);
+    }
+
+    return scrambler.getCurrentStep();
+}

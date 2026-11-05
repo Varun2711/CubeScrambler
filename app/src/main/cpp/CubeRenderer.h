@@ -40,7 +40,6 @@ private:
     float targetAngle = 0.0f;
     const float turnSpeed = 0.12f;
     void updateAnimation();
-    int waitFrames = 90;
 };
 
 

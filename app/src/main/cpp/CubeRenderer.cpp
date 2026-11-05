@@ -3,9 +3,6 @@
 
 
 void CubeRenderer::updateAnimation() {
-    if (--waitFrames > 0) {
-        return;
-    }
     if (!isAnimating && !moveQueue.empty()) {
         currentMove = moveQueue.front();
         moveQueue.pop();
@@ -35,12 +32,15 @@ void CubeRenderer::updateAnimation() {
 
             currentAngle = 0.0f;
             isAnimating = false;
-            waitFrames = 90;
         }
     }
 }
 
 void CubeRenderer::resetCube() {
+    while (!moveQueue.empty()) moveQueue.pop();
+    isAnimating = false;
+    currentAngle = 0;
+
     int idx = 0;
     for (int x = -1; x <= 1; ++x) {
         for (int y = -1; y <= 1; ++y) {
