@@ -110,13 +110,6 @@ void CubeRenderer::init() {
 
     // reset the cube
     resetCube();
-
-    enqueueMove(0,  1, -1); // R
-    enqueueMove(1,  1, -1); // U
-    enqueueMove(2,  1,  1); // F'
-    enqueueMove(0, -1,  2); // L2
-    enqueueMove(1, -1,  1); // D
-    enqueueMove(2, -1, -1); // B'
 }
 
 void CubeRenderer::resize(int height, int width) {

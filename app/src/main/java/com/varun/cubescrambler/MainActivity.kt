@@ -1,6 +1,7 @@
 package com.varun.cubescrambler
 
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.text.HtmlCompat
 import android.os.Bundle
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
@@ -13,6 +14,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var prevX: Float = 0f
     private var prevY: Float = 0f
+
+    private var movesList: List<String> = emptyList()
+
+    private fun updateScrambleDisplay(currentStep: Int) {
+        if (movesList.isEmpty()) return
+
+        val html = movesList.mapIndexed { index, move ->
+            when {
+                index < currentStep -> "<font color='#777777'>$move</font>"
+                index == currentStep -> "<b><font color='#FFD70A'>[$move]</font></b>"
+
+                else -> "<font color='#FFFFFF'>$move</font>"
+            }
+        }.joinToString(" ")
+
+        binding.scrambleText.text = HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_LEGACY)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +66,43 @@ class MainActivity : AppCompatActivity() {
 
             true
         }
+
+        binding.btnNew.setOnClickListener {
+            binding.glSurfaceView.queueEvent {
+                val scramble = nativeNewScramble()
+                runOnUiThread {
+                    movesList = scramble.split(" ").filter { it.isNotEmpty() }
+                    updateScrambleDisplay(0)
+                }
+            }
+        }
+
+        binding.btnNext.setOnClickListener {
+            binding.glSurfaceView.queueEvent {
+                val step = nativeNextStep()
+                runOnUiThread {
+                    updateScrambleDisplay(step)
+                }
+            }
+        }
+
+        binding.btnPrev.setOnClickListener {
+            binding.glSurfaceView.queueEvent {
+                val step = nativePrevStep()
+                runOnUiThread {
+                    updateScrambleDisplay(step)
+                }
+            }
+        }
+
+        binding.btnReset.setOnClickListener {
+            binding.glSurfaceView.queueEvent {
+                nativeReset()
+                runOnUiThread {
+                    updateScrambleDisplay(0)
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -68,6 +123,10 @@ class MainActivity : AppCompatActivity() {
     external fun nativeResize(width: Int, height: Int)
     external fun nativeRender()
     external fun nativeOnTouchDrag(dx: Float, dy: Float)
+    external fun nativeNewScramble(): String
+    external fun nativeReset()
+    external fun nativeNextStep(): Int
+    external fun nativePrevStep(): Int
 
     companion object {
         // Used to load the 'cubescrambler' library on application startup.
