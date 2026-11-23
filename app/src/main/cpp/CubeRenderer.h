@@ -37,9 +37,10 @@ private:
     std::queue<Move> moveQueue;
     bool isAnimating = false;
     Move currentMove{0, 1, 0};
+    float animProgress = 0.0f;
     float currentAngle = 0.0f;
     float targetAngle = 0.0f;
-    const float turnSpeed = 0.12f;
+    const float animSpeed = 0.065f;
     void updateAnimation();
 };
 

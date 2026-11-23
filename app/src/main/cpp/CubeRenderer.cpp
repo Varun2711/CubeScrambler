@@ -2,19 +2,27 @@
 #include "Shaders.h"
 
 
+static inline float easeInOutCubic(float t) {
+    return (t < 0.5f)
+           ? (4.0f * t * t * t)
+           : (1.0f - std::pow(-2.0f * t + 2.0f, 3.0f) * 0.5f);
+}
+
 void CubeRenderer::updateAnimation() {
     if (!isAnimating && !moveQueue.empty()) {
         currentMove = moveQueue.front();
         moveQueue.pop();
+        animProgress = 0.0f;
         currentAngle = 0.0f;
         targetAngle = static_cast<float>(currentMove.quarterTurns) * static_cast<float>(M_PI_2);
         isAnimating = true;
     }
 
     if (isAnimating) {
-        currentAngle += (targetAngle > 0.0f) ? turnSpeed : (targetAngle < 00.0f)? -turnSpeed : 0.0f;
+        float stepMultiplier = (std::abs(currentMove.quarterTurns) == 2) ? 0.74f : 1.0f;
+        animProgress += animSpeed * stepMultiplier;
 
-        if (std::abs(currentAngle) >= std::abs(targetAngle)) {
+        if (animProgress >= 1.0f) {
             Mat4 rot = getRotationMatrix(currentMove.axis, targetAngle);
             for (auto & c : cubies) {
                 if (isCubeInLayer(c, currentMove.axis, currentMove.layer)) {
@@ -30,8 +38,11 @@ void CubeRenderer::updateAnimation() {
                 }
             }
 
+            animProgress = 0.0f;
             currentAngle = 0.0f;
             isAnimating = false;
+        } else {
+            currentAngle = targetAngle * easeInOutCubic(animProgress);
         }
     }
 }
@@ -39,7 +50,8 @@ void CubeRenderer::updateAnimation() {
 void CubeRenderer::resetCube() {
     while (!moveQueue.empty()) moveQueue.pop();
     isAnimating = false;
-    currentAngle = 0;
+    animProgress = 0.0f;
+    currentAngle = 0.0f;
 
     int idx = 0;
     for (int x = -1; x <= 1; ++x) {
