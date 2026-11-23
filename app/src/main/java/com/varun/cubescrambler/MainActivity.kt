@@ -2,9 +2,12 @@ package com.varun.cubescrambler
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.text.HtmlCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.os.Bundle
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
+import android.view.ViewGroup
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import com.varun.cubescrambler.databinding.ActivityMainBinding
@@ -37,6 +40,28 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        val density = resources.displayMetrics.density
+        val baseTopMarginPx = (16 * density).toInt()
+        val baseBottomMarginPx = (16 * density).toInt()
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+
+            (binding.scrambleText.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                lp.topMargin = insets.top + baseTopMarginPx
+                binding.scrambleText.layoutParams = lp
+            }
+
+            (binding.controlsBar.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                lp.bottomMargin = insets.bottom + baseBottomMarginPx
+                binding.controlsBar.layoutParams = lp
+            }
+
+            windowInsets
+        }
 
         binding.glSurfaceView.setEGLContextClientVersion(3)
         binding.glSurfaceView.setRenderer(object : GLSurfaceView.Renderer {
