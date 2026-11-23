@@ -69,19 +69,23 @@ void main() {
     vec3 baseColor = mix(plasticColor, uStickerColor, isSticker);
     vec3 N = mix(N_beveled, N_face, isSticker * 0.85);
 
-    // 4. Studio Key Light + Fill Light + View-Dependent Blinn-Phong Specular
+    // 4. Symmetric Dual Studio Lights (Equal front & back key lights so colors never dull)
     vec3 V = normalize(uCameraPos - vWorldPos);
     vec3 L1 = normalize(vec3(0.55, 0.80, 0.65));
-    vec3 L2 = normalize(vec3(-0.45, -0.60, -0.55));
+    vec3 L2 = -L1; // Equal-strength secondary light source on the opposite side
 
     float diff1 = max(dot(N, L1), 0.0);
     float diff2 = max(dot(N, L2), 0.0);
-    float diffuse = 0.62 + 0.38 * diff1 + 0.18 * diff2;
+    // High base brightness (0.80) + equal 0.24 directional boost on both front and back hemispheres
+    float diffuse = 0.80 + 0.24 * (diff1 + diff2);
 
     vec3 H1 = normalize(L1 + V);
+    vec3 H2 = normalize(L2 + V);
     float shininess = mix(14.0, 56.0, isSticker);
-    float specStrength = mix(0.10, 0.32, isSticker);
-    float spec = pow(max(dot(N, H1), 0.0), shininess) * specStrength + stickerRim * 0.06;
+    float specStrength = mix(0.10, 0.30, isSticker);
+    float spec1 = pow(max(dot(N, H1), 0.0), shininess);
+    float spec2 = pow(max(dot(N, H2), 0.0), shininess);
+    float spec = (spec1 + spec2) * specStrength + stickerRim * 0.06;
 
     vec3 litColor = baseColor * diffuse + vec3(spec);
     fragColor = vec4(litColor, 1.0);
