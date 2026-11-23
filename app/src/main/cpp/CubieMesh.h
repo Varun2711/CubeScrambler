@@ -65,7 +65,7 @@ const Vec3 FACE_COLORS[6] = {
         {0.059f, 0.588f, 0.961f}  // -Z Back:  Blue   (#0F96F5)
 };
 
-const Vec3 PLASTIC_COLOR = {0.00f, 0.08f, 0.09f};
+const Vec3 PLASTIC_COLOR = {0.05f, 0.05f, 0.06f};
 
 struct Cubie {
     int x, y, z;

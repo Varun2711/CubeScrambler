@@ -73,6 +73,7 @@ void CubeRenderer::init() {
     uMVPLoc = glGetUniformLocation(shaderProgram, "uMVP");
     uModelLoc = glGetUniformLocation(shaderProgram, "uModel");
     uStickerColorLoc = glGetUniformLocation(shaderProgram, "uStickerColor");
+    uCameraPosLoc = glGetUniformLocation(shaderProgram, "uCameraPos");
 
     // create vertex array object and vertex buffer object
     glGenVertexArrays(1, &vao);
@@ -138,7 +139,8 @@ void CubeRenderer::render() {
             radius * cos(pitch) * cos(yaw)
     };
 
-    Mat4: viewMatrix = Mat4::lookAt(eye, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f});
+    viewMatrix = Mat4::lookAt(eye, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f});
+    glUniform3f(uCameraPosLoc, eye.x, eye.y, eye.z);
 
     for (int i = 0; i < 27; ++i) {
         const Cubie& cubie = cubies[i];

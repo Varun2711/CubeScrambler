@@ -12,48 +12,78 @@ uniform mat4 uMVP;
 uniform mat4 uModel;
 
 out vec3 vNormal;
+out vec3 vWorldPos;
 out vec2 vUV;
 
 void main() {
+    vec4 worldPos = uModel * vec4(aPos, 1.0);
     gl_Position = uMVP * vec4(aPos, 1.0);
 
     // rotate normal by the upper left 3x3 of the model matrix
     vNormal = mat3(uModel) * aNormal;
+    vWorldPos = worldPos.xyz;
     vUV = aUV;
 }
 )";
 
 const char* FRAGMENT_SHADER_SRC = R"(#version 300 es
-
-precision mediump float;
+precision highp float;
 
 in vec3 vNormal;
+in vec3 vWorldPos;
 in vec2 vUV;
 
 uniform vec3 uStickerColor;
+uniform vec3 uCameraPos;
 
 out vec4 fragColor;
 
 void main() {
-    // Procedural Rounded Sticker SDF (Signed Distance Field)
-    // vUV is in [-1, 1]. Sticker covers inner 95% with corner radius 0.05
-    vec2 d = abs(vUV) - vec2(0.9, 0.9);
-    float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.05;
+    vec3 N_face = normalize(vNormal);
 
-    // smooth anti-aliased edge between sticker
-    float isSticker = 1.0 - smoothstep(-0.02, 0.02, dist);
+    // Build an orthonormal tangent basis on the face to bend the normal at the beveled rim
+    vec3 upRef = (abs(N_face.y) < 0.99) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 T = normalize(cross(upRef, N_face));
+    vec3 B = cross(N_face, T);
 
-    vec3 plasticColor = vec3(0.08, 0.08, 0.09);
+    // 1. Procedural 3D Cubie Edge Bevel (outer 12% of the cubie face)
+    vec2 bevelZone = max(abs(vUV) - vec2(0.88, 0.88), 0.0) / 0.12;
+    vec2 bevelSlope = sign(vUV) * bevelZone * bevelZone * 0.45;
+    vec3 N_beveled = normalize(N_face + T * bevelSlope.x + B * bevelSlope.y);
+
+    // 2. Detect whether this face is an outer sticker face or an inner black-plastic face
+    float isOuterFace = step(0.10, max(uStickerColor.r, max(uStickerColor.g, uStickerColor.b)));
+
+    // 3. Procedural Rounded Sticker SDF (covers inner 87% with corner radius 0.08)
+    vec2 d = abs(vUV) - vec2(0.79, 0.79);
+    float stickerDist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.08;
+    float isSticker = (1.0 - smoothstep(-0.015, 0.015, stickerDist)) * isOuterFace;
+
+    // Subtle sticker edge bevel highlight right along the sticker boundary
+    float stickerRim = exp(-abs(stickerDist) * 45.0) * isOuterFace;
+
+    // Deep charcoal plastic core + recessed seam darkening at the very edge of the cubie
+    float edgeGroove = smoothstep(0.94, 1.0, max(abs(vUV.x), abs(vUV.y)));
+    vec3 plasticColor = mix(vec3(0.06, 0.065, 0.075), vec3(0.02, 0.02, 0.025), edgeGroove);
+
     vec3 baseColor = mix(plasticColor, uStickerColor, isSticker);
+    vec3 N = mix(N_beveled, N_face, isSticker * 0.85);
 
-    // studio lighting (directional light from the top)
-    vec3 N = normalize(vNormal);
-    vec3 L = normalize(vec3(0.5, 0.8, 0.6));
-    float diff = abs(dot(N, L));
+    // 4. Studio Key Light + Fill Light + View-Dependent Blinn-Phong Specular
+    vec3 V = normalize(uCameraPos - vWorldPos);
+    vec3 L1 = normalize(vec3(0.55, 0.80, 0.65));
+    vec3 L2 = normalize(vec3(-0.45, -0.60, -0.55));
 
-    // ambient + diffuse
-    vec3 litColor = baseColor * (0.75 + 0.25 * diff);
+    float diff1 = max(dot(N, L1), 0.0);
+    float diff2 = max(dot(N, L2), 0.0);
+    float diffuse = 0.62 + 0.38 * diff1 + 0.18 * diff2;
 
+    vec3 H1 = normalize(L1 + V);
+    float shininess = mix(14.0, 56.0, isSticker);
+    float specStrength = mix(0.10, 0.32, isSticker);
+    float spec = pow(max(dot(N, H1), 0.0), shininess) * specStrength + stickerRim * 0.06;
+
+    vec3 litColor = baseColor * diffuse + vec3(spec);
     fragColor = vec4(litColor, 1.0);
 }
 )";
