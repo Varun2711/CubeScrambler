@@ -1,3 +1,14 @@
 <resources>
     <string name="app_name">CubeScrambler</string>
+    <string name="scramble_label">SCRAMBLE</string>
+    <string name="scramble_placeholder">Generating scramble…</string>
+    <string name="theme_auto">Auto</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_toggle_cd">Switch lighting mode</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_prev">Prev</string>
+    <string name="btn_next">Next</string>
+    <string name="btn_new">New</string>
+    <string name="step_counter_format">%1$d / %2$d</string>
 </resources>

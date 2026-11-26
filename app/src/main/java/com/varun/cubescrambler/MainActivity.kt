@@ -1,16 +1,23 @@
 package com.varun.cubescrambler
 
+import android.animation.ObjectAnimator
+import android.graphics.Color
+import android.opengl.GLSurfaceView
+import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.text.HtmlCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import android.os.Bundle
-import android.opengl.GLSurfaceView
-import android.view.MotionEvent
-import android.view.ViewGroup
+import com.varun.cubescrambler.databinding.ActivityMainBinding
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import com.varun.cubescrambler.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity() {
 
@@ -19,54 +26,134 @@ class MainActivity : AppCompatActivity() {
     private var prevY: Float = 0f
 
     private var movesList: List<String> = emptyList()
+    private var currentIsDark: Boolean = true
+    private var progressAnimator: ObjectAnimator? = null
 
-    private fun updateScrambleDisplay(currentStep: Int) {
+    private fun syncGlTheme(isDark: Boolean) {
+        val bgColor = ContextCompat.getColor(this, R.color.canvas_bg)
+        val r = Color.red(bgColor) / 255f
+        val g = Color.green(bgColor) / 255f
+        val b = Color.blue(bgColor) / 255f
+        nativeSetTheme(r, g, b, isDark)
+    }
+
+    private fun updateThemePill(mode: ThemeMode) {
+        val (iconRes, labelRes) = when (mode) {
+            ThemeMode.AUTO -> R.drawable.ic_theme_auto to R.string.theme_auto
+            ThemeMode.LIGHT -> R.drawable.ic_theme_light to R.string.theme_light
+            ThemeMode.DARK -> R.drawable.ic_theme_dark to R.string.theme_dark
+        }
+        binding.iconTheme.setImageResource(iconRes)
+        binding.labelTheme.setText(labelRes)
+    }
+
+    private fun setKeyEnabled(container: View, icon: View, label: View, enabled: Boolean, disabledAlpha: Float) {
+        container.isEnabled = enabled
+        val contentAlpha = if (enabled) 1.0f else disabledAlpha
+        icon.alpha = contentAlpha
+        label.alpha = contentAlpha
+    }
+
+    private fun updateScrambleDisplay(currentStep: Int, animateProgress: Boolean = true) {
         if (movesList.isEmpty()) return
 
-        val html = movesList.mapIndexed { index, move ->
-            when {
-                index < currentStep -> "<font color='#777777'>$move</font>"
-                index == currentStep -> "<b><font color='#FFD70A'>[$move]</font></b>"
+        val density = resources.displayMetrics.density
+        val completedColor = ContextCompat.getColor(this, R.color.text_completed)
+        val upcomingColor = ContextCompat.getColor(this, R.color.text_primary)
+        val accentBg = ContextCompat.getColor(this, R.color.accent_primary)
+        val accentFg = ContextCompat.getColor(this, R.color.on_accent)
 
-                else -> "<font color='#FFFFFF'>$move</font>"
+        val builder = SpannableStringBuilder()
+        movesList.forEachIndexed { index, move ->
+            if (index > 0) builder.append(" ")
+            val start = builder.length
+            builder.append(move)
+            val end = builder.length
+
+            val span: Any = when {
+                index < currentStep -> ForegroundColorSpan(completedColor)
+                index == currentStep -> MovePillSpan(
+                    bgColor = accentBg,
+                    textColor = accentFg,
+                    cornerRadiusPx = 6f * density,
+                    horizontalPaddingPx = 6f * density,
+                    verticalPaddingPx = 2f * density
+                )
+                else -> ForegroundColorSpan(upcomingColor)
             }
-        }.joinToString(" ")
+            builder.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
 
-        binding.scrambleText.text = HtmlCompat.fromHtml(html, HtmlCompat.FROM_HTML_MODE_LEGACY)
+        binding.scrambleText.text = builder
+        binding.stepCounter.text = getString(R.string.step_counter_format, currentStep, movesList.size)
+
+        val targetProgress = (currentStep * PROGRESS_MAX) / movesList.size
+        progressAnimator?.cancel()
+        if (animateProgress) {
+            progressAnimator = ObjectAnimator.ofInt(binding.scrambleProgress, "progress", targetProgress).apply {
+                duration = 180L
+                start()
+            }
+        } else {
+            binding.scrambleProgress.progress = targetProgress
+        }
+
+        val canStepBack = currentStep > 0
+        val canStepForward = currentStep < movesList.size
+        setKeyEnabled(binding.btnReset, binding.iconReset, binding.labelReset, canStepBack, 0.42f)
+        setKeyEnabled(binding.btnPrev, binding.iconPrev, binding.labelPrev, canStepBack, 0.42f)
+        setKeyEnabled(binding.btnNext, binding.iconNext, binding.labelNext, canStepForward, 0.55f)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        currentIsDark = ThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        ThemeManager.configureEdgeToEdge(this, currentIsDark)
 
         val density = resources.displayMetrics.density
         val baseTopMarginPx = (16 * density).toInt()
         val baseBottomMarginPx = (16 * density).toInt()
+        val baseSideMarginPx = (16 * density).toInt()
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
             val insets = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
 
-            (binding.scrambleText.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            (binding.scrambleCard.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
                 lp.topMargin = insets.top + baseTopMarginPx
-                binding.scrambleText.layoutParams = lp
+                lp.leftMargin = insets.left + baseSideMarginPx
+                lp.rightMargin = insets.right + baseSideMarginPx
+                binding.scrambleCard.layoutParams = lp
             }
 
-            (binding.controlsBar.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            (binding.controlsDeck.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
                 lp.bottomMargin = insets.bottom + baseBottomMarginPx
-                binding.controlsBar.layoutParams = lp
+                lp.leftMargin = insets.left + baseSideMarginPx
+                lp.rightMargin = insets.right + baseSideMarginPx
+                binding.controlsDeck.layoutParams = lp
             }
 
             windowInsets
         }
 
+        updateThemePill(ThemeManager.getMode(this))
+
         binding.glSurfaceView.setEGLContextClientVersion(3)
         binding.glSurfaceView.setRenderer(object : GLSurfaceView.Renderer {
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
                 nativeInit()
+                syncGlTheme(currentIsDark)
+                val existing = nativeGetScramble()
+                val scramble = if (existing.isEmpty()) nativeNewScramble() else existing
+                val step = if (existing.isEmpty()) 0 else nativeGetCurrentStep()
+                runOnUiThread {
+                    movesList = scramble.split(" ").filter { it.isNotEmpty() }
+                    updateScrambleDisplay(step, animateProgress = false)
+                }
             }
 
             override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -79,7 +166,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         binding.glSurfaceView.setOnTouchListener { _, event ->
-            if(event.action == MotionEvent.ACTION_MOVE) {
+            if (event.action == MotionEvent.ACTION_MOVE) {
                 val dx = event.x - prevX
                 val dy = event.y - prevY
 
@@ -92,7 +179,21 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
-        binding.btnNew.setOnClickListener {
+        binding.btnTheme.setOnClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val nextMode = ThemeManager.getMode(this).next()
+            ThemeManager.setMode(this, nextMode)
+            updateThemePill(nextMode)
+            val nextIsDark = ThemeManager.applyTheme(this)
+            if (nextIsDark != currentIsDark) {
+                currentIsDark = nextIsDark
+                ThemeManager.configureEdgeToEdge(this, nextIsDark)
+                binding.glSurfaceView.queueEvent { syncGlTheme(nextIsDark) }
+            }
+        }
+
+        binding.btnNew.setOnClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             binding.glSurfaceView.queueEvent {
                 val scramble = nativeNewScramble()
                 runOnUiThread {
@@ -102,7 +203,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnNext.setOnClickListener {
+        binding.btnNext.setOnClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             binding.glSurfaceView.queueEvent {
                 val step = nativeNextStep()
                 runOnUiThread {
@@ -111,7 +213,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnPrev.setOnClickListener {
+        binding.btnPrev.setOnClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             binding.glSurfaceView.queueEvent {
                 val step = nativePrevStep()
                 runOnUiThread {
@@ -120,7 +223,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnReset.setOnClickListener {
+        binding.btnReset.setOnClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             binding.glSurfaceView.queueEvent {
                 nativeReset()
                 runOnUiThread {
@@ -132,6 +236,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (ThemeManager.getMode(this) == ThemeMode.AUTO) {
+            val shouldBeDark = ThemeManager.resolveIsDark(ThemeMode.AUTO)
+            if (shouldBeDark != currentIsDark) {
+                currentIsDark = ThemeManager.applyTheme(this)
+                ThemeManager.configureEdgeToEdge(this, currentIsDark)
+                binding.glSurfaceView.queueEvent { syncGlTheme(currentIsDark) }
+            }
+        }
         binding.glSurfaceView.onResume()
     }
 
@@ -140,9 +252,13 @@ class MainActivity : AppCompatActivity() {
         binding.glSurfaceView.onPause()
     }
 
+    override fun onDestroy() {
+        progressAnimator?.cancel()
+        super.onDestroy()
+    }
+
     /**
-     * A native method that is implemented by the 'cubescrambler' native library,
-     * which is packaged with this application.
+     * Native methods implemented by the 'cubescrambler' C++ library.
      */
     external fun nativeInit()
     external fun nativeResize(width: Int, height: Int)
@@ -152,9 +268,13 @@ class MainActivity : AppCompatActivity() {
     external fun nativeReset()
     external fun nativeNextStep(): Int
     external fun nativePrevStep(): Int
+    external fun nativeSetTheme(r: Float, g: Float, b: Float, isDark: Boolean)
+    external fun nativeGetScramble(): String
+    external fun nativeGetCurrentStep(): Int
 
     companion object {
-        // Used to load the 'cubescrambler' library on application startup.
+        private const val PROGRESS_MAX = 2000
+
         init {
             System.loadLibrary("cubescrambler")
         }

@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/canvas_bg"
     tools:context=".MainActivity">
 
     <android.opengl.GLSurfaceView
@@ -13,67 +14,265 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        />
-    <TextView
-        android:id="@+id/scramble_text"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="48dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:padding="12dp"
-        android:background="#AA000000"
-        android:textColor="#FFFFFF"
-        android:textSize="20sp"
-        android:textAlignment="center"
-        android:text="Tap 'New' to generate a scramble"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toTopOf="parent" />
 
     <LinearLayout
-        android:id="@+id/controls_bar"
+        android:id="@+id/scramble_card"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="32dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/bg_tactile_card"
+        android:elevation="6dp"
+        android:orientation="vertical"
+        android:padding="14dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.12"
+                android:text="@string/scramble_label"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/step_counter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:fontFamily="monospace"
+                android:text="0 / 20"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:id="@+id/btn_theme"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_theme_pill"
+                android:clickable="true"
+                android:contentDescription="@string/theme_toggle_cd"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="5dp"
+                android:stateListAnimator="@animator/tactile_press_animator">
+
+                <ImageView
+                    android:id="@+id/icon_theme"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_theme_auto"
+                    app:tint="@color/text_secondary" />
+
+                <TextView
+                    android:id="@+id/label_theme"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:text="@string/theme_auto"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/scramble_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="10dp"
+            android:max="2000"
+            android:progress="0"
+            android:progressDrawable="@drawable/bg_scramble_progress" />
+
+        <TextView
+            android:id="@+id/scramble_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:lineSpacingExtra="8dp"
+            android:paddingVertical="3dp"
+            android:text="@string/scramble_placeholder"
+            android:textAlignment="center"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/controls_deck"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_tactile_deck"
+        android:elevation="10dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:gravity="center"
+        android:padding="10dp"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
 
-        <Button
+        <LinearLayout
             android:id="@+id/btn_reset"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:text="Reset" />
+            android:layout_marginEnd="8dp"
+            android:layout_weight="0.85"
+            android:background="@drawable/bg_tactile_key_secondary"
+            android:clickable="true"
+            android:contentDescription="@string/btn_reset"
+            android:focusable="true"
+            android:gravity="center"
+            android:minHeight="60dp"
+            android:orientation="vertical"
+            android:paddingVertical="8dp"
+            android:stateListAnimator="@animator/tactile_press_animator">
 
-        <Button
+            <ImageView
+                android:id="@+id/icon_reset"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_reset"
+                app:tint="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/label_reset"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/btn_reset"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/btn_prev"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:text="&lt; Prev" />
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1.3"
+            android:background="@drawable/bg_tactile_key_secondary"
+            android:clickable="true"
+            android:contentDescription="@string/btn_prev"
+            android:focusable="true"
+            android:gravity="center"
+            android:minHeight="60dp"
+            android:orientation="vertical"
+            android:paddingVertical="8dp"
+            android:stateListAnimator="@animator/tactile_press_animator">
 
-        <Button
+            <ImageView
+                android:id="@+id/icon_prev"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_prev"
+                app:tint="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/label_prev"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="@string/btn_prev"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/btn_next"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:text="Next &gt;" />
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1.3"
+            android:background="@drawable/bg_tactile_key_accent"
+            android:clickable="true"
+            android:contentDescription="@string/btn_next"
+            android:focusable="true"
+            android:gravity="center"
+            android:minHeight="60dp"
+            android:orientation="vertical"
+            android:paddingVertical="8dp"
+            android:stateListAnimator="@animator/tactile_press_animator">
 
-        <Button
+            <ImageView
+                android:id="@+id/icon_next"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_next"
+                app:tint="@color/on_accent" />
+
+            <TextView
+                android:id="@+id/label_next"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="@string/btn_next"
+                android:textColor="@color/on_accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/btn_new"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="New" />
+            android:layout_weight="0.85"
+            android:background="@drawable/bg_tactile_key_secondary"
+            android:clickable="true"
+            android:contentDescription="@string/btn_new"
+            android:focusable="true"
+            android:gravity="center"
+            android:minHeight="60dp"
+            android:orientation="vertical"
+            android:paddingVertical="8dp"
+            android:stateListAnimator="@animator/tactile_press_animator">
+
+            <ImageView
+                android:id="@+id/icon_new"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_new_scramble"
+                app:tint="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/label_new"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/btn_new"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>
