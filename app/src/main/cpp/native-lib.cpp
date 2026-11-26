@@ -6,6 +6,7 @@
 
 static CubeRenderer renderer;
 static Scrambler scrambler;
+static bool hasScramble = false;
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeInit(JNIEnv* env, jobject /* this */) {
@@ -31,6 +32,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeNewScramble(JNIEnv* env, jobject /* this */) {
     renderer.resetCube();
     scrambler.generateMoves(20);
+    hasScramble = true;
     std::string scrambleStr = scrambler.getScrambleString();
     return env->NewStringUTF(scrambleStr.c_str());
 }
@@ -58,5 +60,24 @@ Java_com_varun_cubescrambler_MainActivity_nativePrevStep(JNIEnv* env, jobject /*
         renderer.enqueueMove(m.axis, m.layer, m.quarterTurns);
     }
 
+    return scrambler.getCurrentStep();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeSetTheme(JNIEnv* env, jobject /* this */, jfloat r, jfloat g, jfloat b, jboolean isDark) {
+    renderer.setTheme(r, g, b, isDark == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeGetScramble(JNIEnv* env, jobject /* this */) {
+    if (!hasScramble) {
+        return env->NewStringUTF("");
+    }
+    std::string scrambleStr = scrambler.getScrambleString();
+    return env->NewStringUTF(scrambleStr.c_str());
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeGetCurrentStep(JNIEnv* env, jobject /* this */) {
     return scrambler.getCurrentStep();
 }

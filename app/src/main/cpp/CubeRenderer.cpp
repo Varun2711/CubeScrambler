@@ -76,7 +76,7 @@ void CubeRenderer::resetCube() {
 }
 
 void CubeRenderer::init() {
-    glClearColor(0.12f, 0.13f, 0.16f, 1.0f);
+    glClearColor(bgR, bgG, bgB, 1.0f);
     glEnable(GL_DEPTH_TEST);
 
     // compile shaders and create the program
@@ -86,6 +86,7 @@ void CubeRenderer::init() {
     uModelLoc = glGetUniformLocation(shaderProgram, "uModel");
     uStickerColorLoc = glGetUniformLocation(shaderProgram, "uStickerColor");
     uCameraPosLoc = glGetUniformLocation(shaderProgram, "uCameraPos");
+    uDarkModeLoc = glGetUniformLocation(shaderProgram, "uDarkMode");
 
     // create vertex array object and vertex buffer object
     glGenVertexArrays(1, &vao);
@@ -121,8 +122,11 @@ void CubeRenderer::init() {
             Vec3{0.0f, 1.0f, 0.0f}
             );
 
-    // reset the cube
-    resetCube();
+    // reset the cube only on first initialization to preserve state across theme switches
+    if (!hasInitializedCube) {
+        resetCube();
+        hasInitializedCube = true;
+    }
 }
 
 void CubeRenderer::resize(int height, int width) {
@@ -136,11 +140,13 @@ void CubeRenderer::resize(int height, int width) {
 
 void CubeRenderer::render() {
     updateAnimation();
-    // clear frame
+    // clear frame with current theme backdrop
+    glClearColor(bgR, bgG, bgB, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 
     glUseProgram(shaderProgram);
+    glUniform1f(uDarkModeLoc, darkModeFactor);
     glBindVertexArray(vao);
 
     const float radius = 13.5f;
@@ -187,6 +193,13 @@ void CubeRenderer::onTouchDrag(float dx, float dy) {
 
 void CubeRenderer::enqueueMove(int axis, int layer, int quarterTurns) {
     moveQueue.push(Move{axis, layer, quarterTurns});
+}
+
+void CubeRenderer::setTheme(float r, float g, float b, bool darkMode) {
+    bgR = r;
+    bgG = g;
+    bgB = b;
+    darkModeFactor = darkMode ? 1.0f : 0.0f;
 }
 
 

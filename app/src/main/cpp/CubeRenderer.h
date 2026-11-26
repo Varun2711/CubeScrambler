@@ -13,6 +13,7 @@ public:
     void onTouchDrag(float dx, float dy);
     void resetCube();
     void enqueueMove(int axis, int layer, int quarterTurns);
+    void setTheme(float r, float g, float b, bool darkMode);
 
 private:
     GLuint shaderProgram;
@@ -23,6 +24,13 @@ private:
     GLint uModelLoc = -1;
     GLint uStickerColorLoc = -1;
     GLint uCameraPosLoc = -1;
+    GLint uDarkModeLoc = -1;
+
+    float bgR = 0.094f;
+    float bgG = 0.094f;
+    float bgB = 0.106f;
+    float darkModeFactor = 1.0f;
+    bool hasInitializedCube = false;
 
 
     Mat4 projectionMatrix = Mat4::identity();

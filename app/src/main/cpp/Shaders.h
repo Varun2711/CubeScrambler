@@ -35,6 +35,7 @@ in vec2 vUV;
 
 uniform vec3 uStickerColor;
 uniform vec3 uCameraPos;
+uniform float uDarkMode;
 
 out vec4 fragColor;
 
@@ -87,7 +88,9 @@ void main() {
     float spec2 = pow(max(dot(N, H2), 0.0), shininess);
     float spec = (spec1 + spec2) * specStrength + stickerRim * 0.06;
 
-    vec3 litColor = baseColor * diffuse + vec3(spec);
+    float lumScale = mix(1.0, 0.90, uDarkMode);
+    float specScale = mix(1.0, 0.78, uDarkMode);
+    vec3 litColor = baseColor * (diffuse * lumScale) + vec3(spec * specScale);
     fragColor = vec4(litColor, 1.0);
 }
 )";
