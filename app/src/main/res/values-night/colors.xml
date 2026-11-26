@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="canvas_bg">#18181B</color>
+    <color name="surface_deck">#232327</color>
+    <color name="surface_key">#2D2D33</color>
+    <color name="surface_key_pressed">#202025</color>
+    <color name="surface_key_disabled">#25252A</color>
+    <color name="surface_pill">#2B2B31</color>
+    <color name="border_hairline">#3A3A42</color>
+    <color name="highlight_top_edge">#24FFFFFF</color>
+    <color name="text_primary">#F0EDE6</color>
+    <color name="text_secondary">#9A968E</color>
+    <color name="text_completed">#5C5A55</color>
+    <color name="text_disabled">#504E4A</color>
+    <color name="accent_primary">#E86A3A</color>
+    <color name="accent_primary_pressed">#CC562A</color>
+    <color name="accent_primary_disabled">#5A3A2E</color>
+    <color name="accent_highlight_top">#38FFFFFF</color>
+    <color name="on_accent">#FFFDF9</color>
+    <color name="progress_track">#323238</color>
+</resources>

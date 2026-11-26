@@ -1,10 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="canvas_bg">#F2EFE9</color>
+    <color name="surface_deck">#FAF8F4</color>
+    <color name="surface_key">#F3F0EA</color>
+    <color name="surface_key_pressed">#E7E2D9</color>
+    <color name="surface_key_disabled">#ECE8E0</color>
+    <color name="surface_pill">#EAE6DE</color>
+    <color name="border_hairline">#DCD6CA</color>
+    <color name="highlight_top_edge">#CCFFFFFF</color>
+    <color name="text_primary">#1F1D1A</color>
+    <color name="text_secondary">#6F6A61</color>
+    <color name="text_completed">#ABA498</color>
+    <color name="text_disabled">#B8B2A7</color>
+    <color name="accent_primary">#E05A2B</color>
+    <color name="accent_primary_pressed">#C54A1F</color>
+    <color name="accent_primary_disabled">#E6B5A3</color>
+    <color name="accent_highlight_top">#4DFFFFFF</color>
+    <color name="on_accent">#FFFDF9</color>
+    <color name="progress_track">#E3DDD2</color>
 </resources>
