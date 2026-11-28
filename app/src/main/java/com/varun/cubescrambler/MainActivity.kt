@@ -271,6 +271,9 @@ class MainActivity : AppCompatActivity() {
     external fun nativeSetTheme(r: Float, g: Float, b: Float, isDark: Boolean)
     external fun nativeGetScramble(): String
     external fun nativeGetCurrentStep(): Int
+    external fun nativeResetCamera()
+    external fun nativeSetAnimSpeed(multiplier: Float)
+    external fun nativeIsBusy(): Boolean
 
     companion object {
         private const val PROGRESS_MAX = 2000
