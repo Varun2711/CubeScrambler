@@ -120,6 +120,25 @@
             android:textSize="17sp" />
     </LinearLayout>
 
+    <ImageView
+        android:id="@+id/btn_recenter"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_marginBottom="12dp"
+        android:alpha="0"
+        android:background="@drawable/bg_tactile_fab"
+        android:clickable="true"
+        android:contentDescription="@string/camera_reset"
+        android:elevation="6dp"
+        android:focusable="true"
+        android:padding="10dp"
+        android:src="@drawable/ic_recenter"
+        android:stateListAnimator="@animator/tactile_press_animator"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/controls_deck"
+        app:layout_constraintEnd_toEndOf="@id/controls_deck"
+        app:tint="@color/text_primary" />
+
     <LinearLayout
         android:id="@+id/controls_deck"
         android:layout_width="0dp"

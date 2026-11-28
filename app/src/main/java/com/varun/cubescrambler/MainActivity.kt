@@ -29,6 +29,8 @@ class MainActivity : AppCompatActivity() {
     private var currentIsDark: Boolean = true
     private var progressAnimator: ObjectAnimator? = null
 
+    private var isRecenterVisible: Boolean = false;
+
     private fun syncGlTheme(isDark: Boolean) {
         val bgColor = ContextCompat.getColor(this, R.color.canvas_bg)
         val r = Color.red(bgColor) / 255f
@@ -171,6 +173,13 @@ class MainActivity : AppCompatActivity() {
                 val dy = event.y - prevY
 
                 binding.glSurfaceView.queueEvent { nativeOnTouchDrag(dx, dy) }
+
+                if (!isRecenterVisible && (dx != 0f || dy != 0f)) {
+                    isRecenterVisible = true;
+                    binding.btnRecenter.visibility = View.VISIBLE;
+                    binding.btnRecenter.animate().cancel();
+                    binding.btnRecenter.animate().alpha(1f).setDuration(160L).start();
+                }
             }
 
             prevX = event.x
@@ -231,6 +240,19 @@ class MainActivity : AppCompatActivity() {
                     updateScrambleDisplay(0)
                 }
             }
+        }
+
+        binding.btnRecenter.setOnClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            binding.glSurfaceView.queueEvent { nativeResetCamera() }
+
+            isRecenterVisible = false
+            binding.btnRecenter.animate().cancel()
+            binding.btnRecenter.animate()
+                .alpha(0f)
+                .setDuration(140L)
+                .withEndAction { binding.btnRecenter.visibility = View.GONE }
+                .start()
         }
     }
 
