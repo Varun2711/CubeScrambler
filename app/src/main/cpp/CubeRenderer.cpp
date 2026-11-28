@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "CubeRenderer.h"
 #include "Shaders.h"
 
@@ -8,7 +10,30 @@ static inline float easeInOutCubic(float t) {
            : (1.0f - std::pow(-2.0f * t + 2.0f, 3.0f) * 0.5f);
 }
 
+void CubeRenderer::setAnimSpeed(float multiplier) {
+    multiplier = std::clamp(multiplier, 0.5f, 2.5f);
+    animSpeed = BASE_ANIM_SPEED * multiplier;
+}
+
+bool CubeRenderer::isBusy() {
+    return isAnimating || !moveQueue.empty();
+}
+
 void CubeRenderer::updateAnimation() {
+
+    if (isResettingCamera) {
+        camResetProgress += camResetSpeed;
+        float eased = easeInOutCubic(camResetProgress);
+        yaw = startYaw + deltaYaw*eased;
+        pitch = startPitch + (DEFAULT_PITCH - startPitch)*eased;
+
+        if (camResetProgress >= 1.0f) {
+            isResettingCamera = false;
+            yaw = DEFAULT_YAW;
+            pitch = DEFAULT_PITCH;
+        }
+    }
+
     if (!isAnimating && !moveQueue.empty()) {
         currentMove = moveQueue.front();
         moveQueue.pop();
@@ -183,6 +208,8 @@ void CubeRenderer::render() {
 }
 
 void CubeRenderer::onTouchDrag(float dx, float dy) {
+    isResettingCamera = false;
+
     yaw -= dx * sensitivity;
     pitch += dy * sensitivity;
 
@@ -200,6 +227,14 @@ void CubeRenderer::setTheme(float r, float g, float b, bool darkMode) {
     bgG = g;
     bgB = b;
     darkModeFactor = darkMode ? 1.0f : 0.0f;
+}
+
+void CubeRenderer::resetCamera() {
+    isResettingCamera = true;
+    camResetProgress = 0.0f;
+    startYaw = yaw;
+    startPitch = pitch;
+    deltaYaw = std::remainder(DEFAULT_YAW - startYaw, 2.0f * M_PI);
 }
 
 

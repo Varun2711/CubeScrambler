@@ -81,3 +81,18 @@ extern "C" JNIEXPORT jint JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeGetCurrentStep(JNIEnv* env, jobject /* this */) {
     return scrambler.getCurrentStep();
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeResetCamera(JNIEnv* env, jobject /* this */) {
+    renderer.resetCamera();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeSetAnimSpeed(JNIEnv* env, jobject /* this */, jfloat multiplier) {
+    renderer.setAnimSpeed(multiplier);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeIsBusy(JNIEnv* env, jobject /* this */) {
+    return renderer.isBusy();
+}
