@@ -1,10 +1,23 @@
 #pragma once
+
+/**
+ * CubieMesh.h
+ * Shared unit-cubie vertex geometry, standard WCA sticker colors, and core
+ * Rubik's Cube domain structs (Cubie, Move) shared between the scrambler and renderer.
+ */
+
 #include "Math3D.h"
 
-// Half-size of a single cubie (0.48 leaves a nice gap when spaced 1.0 unit apart)
+// ============================================================================
+// Geometry & Vertex Data
+// ============================================================================
+
+// Half-size of a single cubie (0.498 leaves a hairline 0.004 seam between unit-spaced cubies)
 constexpr float S = 0.498f;
 
-// 6 faces * 6 vertices per face * 8 floats per vertex (x, y, z, nx, ny, nz, u, v)
+// 6 faces * 6 vertices per face * 8 floats per vertex: (x, y, z, nx, ny, nz, u, v).
+// Each face's UV coordinates span [-1, 1] x [-1, 1] from the face center so the fragment
+// shader can evaluate procedural edge bevels and rounded-rectangle sticker SDFs symmetrically.
 const float CUBIE_VERTICES[] = {
         // 0: Right face (+X) - Normal (1, 0, 0)
         S, -S,  S,   1, 0, 0,  -1, -1,
@@ -55,7 +68,12 @@ const float CUBIE_VERTICES[] = {
         S,  S, -S,   0, 0, -1, -1,  1,
 };
 
-// Standard WCA Colors for the 6 faces: Right(Red), Left(Orange), Up(White), Down(Yellow), Front(Green), Back(Blue)
+// ============================================================================
+// Sticker & Plastic Palette
+// ============================================================================
+
+// Standard WCA colors indexed by face [0..5]:
+// 0:+X Right(Red), 1:-X Left(Orange), 2:+Y Up(White), 3:-Y Down(Yellow), 4:+Z Front(Green), 5:-Z Back(Blue)
 const Vec3 FACE_COLORS[6] = {
         {0.902f, 0.157f, 0.137f}, // +X Right: Red    (#E62823)
         {1.000f, 0.412f, 0.057f}, // -X Left:  Orange (#FF690F)
@@ -65,24 +83,33 @@ const Vec3 FACE_COLORS[6] = {
         {0.059f, 0.588f, 0.961f}  // -Z Back:  Blue   (#0F96F5)
 };
 
+// Internal/un-stickered cubie core color (max channel < 0.10 so shader treats it as bare plastic)
 const Vec3 PLASTIC_COLOR = {0.05f, 0.05f, 0.06f};
 
+// ============================================================================
+// Cube State & Move Primitives
+// ============================================================================
+
+// Represents one of the 27 cubies in the 3x3x3 cube.
 struct Cubie {
-    int x, y, z;
-    Mat4 rotation;
-    Vec3 colors[6];
+    int x, y, z;     // Discrete grid coordinates in {-1, 0, +1}
+    Mat4 rotation;   // Accumulated 3D orientation from all completed moves
+    Vec3 colors[6];  // Face colors indexed [0..5] matching CUBIE_VERTICES face order
 };
 
+// Represents a single outer-layer twist on the 3x3x3 cube.
 struct Move {
-    int axis;
-    int layer;
-    int quarterTurns; // NOTE: sign signifies direction: "+" is clockwise and "-" is counterclockwise
+    int axis;         // 0 = X (R/L), 1 = Y (U/D), 2 = Z (F/B)
+    int layer;        // +1 for R/U/F, -1 for L/D/B
+    int quarterTurns; // Signed 90-degree increments via right-hand rule around +axis (e.g. -1, +1, -2, +2)
 };
 
+// Returns a rotation matrix around the given axis (0=X, 1=Y, 2=Z) by `radians`.
 inline Mat4 getRotationMatrix(int axis, float radians) {
     return (axis == 0) ? Mat4::rotateX(radians) : (axis == 1) ? Mat4::rotateY(radians) : Mat4::rotateZ(radians);
 }
 
+// Returns true if cubie `c` currently lies in slice `layer` along `axis`.
 inline bool isCubeInLayer(const Cubie& c, int axis, int layer) {
     return (axis == 0) ? c.x == layer : (axis == 1) ? c.y == layer : c.z == layer;
 }

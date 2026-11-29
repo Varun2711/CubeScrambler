@@ -1,14 +1,23 @@
 #pragma once
 
+/**
+ * Math3D.h
+ * Lightweight 3D vector and 4x4 matrix math primitives for the OpenGL ES renderer.
+ * Uses OpenGL's right-handed coordinate system and column-major matrix storage
+ * (m[col * 4 + row]).
+ */
+
 #include <cmath>
 
+// ============================================================================
+// 3D Vector
+// ============================================================================
+
 struct Vec3 {
-    // element fields
     float x;
     float y;
     float z;
 
-    // overload addition and subtraction operators for Vec3 class
     Vec3 operator+ (const Vec3& other) const {
         return Vec3{this->x + other.x, this->y + other.y, this->z + other.z};
     }
@@ -21,12 +30,10 @@ struct Vec3 {
         return Vec3{-this->x, -this->y, -this->z};
     }
 
-    // return dot product of 2 vectors
     static float dot(const Vec3& a, const Vec3& b) {
         return a.x*b.x + a.y*b.y + a.z*b.z;
     }
 
-    // return cross product of 2 vectors
     static Vec3 cross(const Vec3& a, const Vec3& b) {
         float cross_x = a.y*b.z - b.y*a.z;
         float cross_y = a.z*b.x - b.z*a.x;
@@ -35,7 +42,7 @@ struct Vec3 {
         return Vec3{cross_x, cross_y, cross_z};
     }
 
-    // return unit-vector
+    // Returns unit-length vector in the same direction as v.
     static Vec3 normalize(const Vec3& v) {
         float magnitude = sqrt(dot(v, v));
 
@@ -43,10 +50,15 @@ struct Vec3 {
     }
 };
 
+// ============================================================================
+// 4x4 Column-Major Matrix
+// ============================================================================
+
 struct Mat4 {
+    // Stored in column-major order: column c, row r resides at m[c * 4 + r].
     float m[16];
 
-    // overload * operator to allow matrix multiplication
+    // Matrix product (this * rhs); applies rhs transform first, then this.
     Mat4 operator* (const Mat4& rhs) const {
         Mat4 res{};
         for (size_t col = 0; col < 4; ++col) {
@@ -61,14 +73,12 @@ struct Mat4 {
         return res;
     }
 
-    // create an identity matrix
     static Mat4 identity() {
         Mat4 res = {};
         res.m[0] = res.m[5] = res.m[10] = res.m[15] = 1.0f;
         return res;
     }
 
-    // create a translation matrix
     static Mat4 translate(float tx, float ty, float tz) {
         Mat4 res = identity();
 
@@ -79,7 +89,9 @@ struct Mat4 {
         return res;
     }
 
-    // create rotations matrices
+    // ------------------------------------------------------------------------
+    // Axis Rotations (right-handed counter-clockwise when looking toward origin)
+    // ------------------------------------------------------------------------
 
     static Mat4 rotateX(float radians) {
         Mat4 res = identity();
@@ -114,25 +126,24 @@ struct Mat4 {
         return res;
     }
 
-    // create a perspective matrix
-    // this is a projection matrix which takes the items and projects them onto
-    // the display's normalized coordinates
+    // ------------------------------------------------------------------------
+    // Camera Projection & View Matrices
+    // ------------------------------------------------------------------------
+
+    // Perspective projection mapping view frustum [nearZ, farZ] into NDC [-1, 1]^3.
     static Mat4 perspective(float fovYRadians, float aspect, float nearZ, float farZ) {
         Mat4 res = identity();
 
-        // components of the perspective matrix
+        // Scale factors for X, Y, and non-linear Z mapping
         float hsf = 1 / (aspect * tanf(fovYRadians/2));
         float vsf = 1 / tan(fovYRadians/2);
         float dsf = -1*(farZ + nearZ)/(farZ - nearZ);
         float dtf = (-2 * farZ * nearZ)/(farZ - nearZ);
 
-        // zero out the last element
+        // Zero w-row self-term and encode -z into clip w for perspective divide
         res.m[15] = 0;
-
-        // set perspective factor
         res.m[11] = -1;
 
-        // assign components
         res.m[0] = hsf;
         res.m[5] = vsf;
         res.m[10] = dsf;
@@ -141,8 +152,7 @@ struct Mat4 {
         return res;
     }
 
-    // create a look at matrix
-    // this is the view matrix
+    // Builds an orthonormal view matrix from camera position (eye) toward target (center).
     static Mat4 lookAt(const Vec3& eye, const Vec3& center, const Vec3& up) {
         Vec3 forward_vec = Vec3::normalize(center-eye);
         Vec3 side_vec = Vec3::normalize(Vec3::cross(forward_vec, up));
@@ -150,25 +160,24 @@ struct Mat4 {
 
         Mat4 res = {};
 
-        // first row
+        // Basis X (camera right) + translated eye projection
         res.m[0] = side_vec.x;
         res.m[4] = side_vec.y;
         res.m[8] = side_vec.z;
         res.m[12] = Vec3::dot(-side_vec, eye);
 
-        // second row
+        // Basis Y (camera up)
         res.m[1] = true_up.x;
         res.m[5] = true_up.y;
         res.m[9] = true_up.z;
         res.m[13] = Vec3::dot(-true_up, eye);
 
-        // third row
+        // Basis -Z (OpenGL camera looks down -Z)
         res.m[2] = -(forward_vec.x);
         res.m[6] = -(forward_vec.y);
         res.m[10] = -(forward_vec.z);
         res.m[14] = Vec3::dot(forward_vec, eye);
 
-        // fourth row
         res.m[15] = 1;
 
         return res;

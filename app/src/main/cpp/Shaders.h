@@ -1,30 +1,44 @@
 #pragma once
 
+/**
+ * Shaders.h
+ * OpenGL ES 3.00 GLSL shader sources (procedural beveled cubies, rounded-rect stickers,
+ * symmetric dual-light shading, dark-mode calibration) and shader compilation helpers.
+ */
+
 #include <GLES3/gl3.h>
 #include <android/log.h>
+
+// ============================================================================
+// Vertex Shader (GLSL ES 3.00)
+// ============================================================================
 
 const char* VERTEX_SHADER_SRC = R"(#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUV;
 
-uniform mat4 uMVP;
-uniform mat4 uModel;
+uniform mat4 uMVP;   // Combined Model-View-Projection matrix
+uniform mat4 uModel; // Per-cubie world transform (translation + accumulated & active rotation)
 
-out vec3 vNormal;
-out vec3 vWorldPos;
-out vec2 vUV;
+out vec3 vNormal;    // World-space face normal
+out vec3 vWorldPos;  // World-space fragment position for view vector calculation
+out vec2 vUV;        // Face-local UVs in [-1, 1] for procedural bevels and stickers
 
 void main() {
     vec4 worldPos = uModel * vec4(aPos, 1.0);
     gl_Position = uMVP * vec4(aPos, 1.0);
 
-    // rotate normal by the upper left 3x3 of the model matrix
+    // Rotate normal by the upper-left 3x3 of uModel (safe since uModel has no non-uniform scale)
     vNormal = mat3(uModel) * aNormal;
     vWorldPos = worldPos.xyz;
     vUV = aUV;
 }
 )";
+
+// ============================================================================
+// Fragment Shader (GLSL ES 3.00)
+// ============================================================================
 
 const char* FRAGMENT_SHADER_SRC = R"(#version 300 es
 precision highp float;
@@ -33,16 +47,16 @@ in vec3 vNormal;
 in vec3 vWorldPos;
 in vec2 vUV;
 
-uniform vec3 uStickerColor;
-uniform vec3 uCameraPos;
-uniform float uDarkMode;
+uniform vec3 uStickerColor; // Face RGB (or PLASTIC_COLOR for internal faces)
+uniform vec3 uCameraPos;    // World-space eye position for specular highlights
+uniform float uDarkMode;    // 0.0 = light theme, 1.0 = dark theme (softens glare & luminance)
 
 out vec4 fragColor;
 
 void main() {
     vec3 N_face = normalize(vNormal);
 
-    // Build an orthonormal tangent basis on the face to bend the normal at the beveled rim
+    // Build an orthonormal tangent basis on the face to bend normals along beveled edges
     vec3 upRef = (abs(N_face.y) < 0.99) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 T = normalize(cross(upRef, N_face));
     vec3 B = cross(N_face, T);
@@ -80,6 +94,7 @@ void main() {
     // High base brightness (0.80) + equal 0.24 directional boost on both front and back hemispheres
     float diffuse = 0.80 + 0.24 * (diff1 + diff2);
 
+    // Blinn-Phong specular: sharper & brighter on glossy stickers than matte plastic
     vec3 H1 = normalize(L1 + V);
     vec3 H2 = normalize(L2 + V);
     float shininess = mix(14.0, 56.0, isSticker);
@@ -88,6 +103,7 @@ void main() {
     float spec2 = pow(max(dot(N, H2), 0.0), shininess);
     float spec = (spec1 + spec2) * specStrength + stickerRim * 0.06;
 
+    // 5. Dark-mode calibration: gently attenuate sticker intensity & specular glare on dark backdrops
     float lumScale = mix(1.0, 0.90, uDarkMode);
     float specScale = mix(1.0, 0.78, uDarkMode);
     vec3 litColor = baseColor * (diffuse * lumScale) + vec3(spec * specScale);
@@ -95,6 +111,11 @@ void main() {
 }
 )";
 
+// ============================================================================
+// Shader Compilation & Linking Helpers
+// ============================================================================
+
+// Compiles a GLSL shader stage and logs diagnostics to logcat on failure.
 inline GLuint compileShader(GLenum type, const char* source) {
     GLuint shader = glCreateShader(type);
     glShaderSource(shader, 1, &source, nullptr);
@@ -112,6 +133,7 @@ inline GLuint compileShader(GLenum type, const char* source) {
     return shader;
 }
 
+// Links vertex + fragment shaders into a GL program and frees intermediate shader objects.
 inline GLuint createShaderProgram(const char* vsSource, const char* fsSource) {
     GLuint vs = compileShader(GL_VERTEX_SHADER, vsSource);
     GLuint fs = compileShader(GL_FRAGMENT_SHADER, fsSource);
