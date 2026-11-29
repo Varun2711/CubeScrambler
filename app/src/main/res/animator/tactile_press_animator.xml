@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Hardware-style key press depth animator:
+  Pressed (enabled): brisk 70ms scale-down to 97% and -2dp Z-sink.
+  Released / default: smooth 120ms spring-back to rest elevation and scale.
+-->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Active pressed state -->
     <item
         android:state_enabled="true"
         android:state_pressed="true">
@@ -21,6 +27,7 @@
                 android:valueType="floatType" />
         </set>
     </item>
+    <!-- Default / released rest state -->
     <item>
         <set>
             <objectAnimator

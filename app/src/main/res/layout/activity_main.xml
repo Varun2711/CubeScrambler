@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Main edge-to-edge layout organized into four visual layers:
+  1. Full-screen 3D OpenGL canvas (GLSurfaceView)
+  2. Top floating scramble notation & theme card
+  3. Floating camera recenter button above the deck
+  4. Bottom hardware-style playback & scramble control deck
+-->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -7,6 +14,7 @@
     android:background="@color/canvas_bg"
     tools:context=".MainActivity">
 
+    <!-- Layer 1: Full-screen OpenGL ES 3.0 Rubik's Cube canvas -->
     <android.opengl.GLSurfaceView
         android:id="@+id/gl_surface_view"
         android:layout_width="0dp"
@@ -16,6 +24,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <!-- Layer 2: Top floating scramble notation card (top/side margins padded with system insets) -->
     <LinearLayout
         android:id="@+id/scramble_card"
         android:layout_width="0dp"
@@ -31,6 +40,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
+        <!-- Card header row: SCRAMBLE label, step counter, spacer, and 3-way theme pill -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -96,6 +106,7 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Smoothly animated step progress track (max=2000 for sub-step smoothness) -->
         <ProgressBar
             android:id="@+id/scramble_progress"
             style="?android:attr/progressBarStyleHorizontal"
@@ -107,6 +118,7 @@
             android:progress="0"
             android:progressDrawable="@drawable/bg_scramble_progress" />
 
+        <!-- Monospace scramble sequence rendered with MovePillSpan on the active step -->
         <TextView
             android:id="@+id/scramble_text"
             android:layout_width="match_parent"
@@ -120,6 +132,7 @@
             android:textSize="17sp" />
     </LinearLayout>
 
+    <!-- Layer 3: Floating camera recenter FAB (fades in after touch orbit drag) -->
     <ImageView
         android:id="@+id/btn_recenter"
         android:layout_width="44dp"
@@ -139,6 +152,7 @@
         app:layout_constraintEnd_toEndOf="@id/controls_deck"
         app:tint="@color/text_primary" />
 
+    <!-- Layer 4: Bottom tactile hardware control deck (Reset | Prev | Play/Pause | Next | New) -->
     <LinearLayout
         android:id="@+id/controls_deck"
         android:layout_width="0dp"
@@ -155,6 +169,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
+        <!-- Key 1: Reset cube to solved state at step 0 -->
         <LinearLayout
             android:id="@+id/btn_reset"
             android:layout_width="0dp"
@@ -190,6 +205,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Key 2: Step one move backward -->
         <LinearLayout
             android:id="@+id/btn_prev"
             android:layout_width="0dp"
@@ -225,6 +241,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Key 3: Primary accent key toggling sequential auto-play -->
         <LinearLayout
             android:id="@+id/btn_play_pause"
             android:layout_width="0dp"
@@ -260,6 +277,7 @@
                 android:layout_marginTop="3dp"/>
         </LinearLayout>
 
+        <!-- Key 4: Step one move forward -->
         <LinearLayout
             android:id="@+id/btn_next"
             android:layout_width="0dp"
@@ -295,6 +313,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Key 5: Generate a fresh 20-move scramble -->
         <LinearLayout
             android:id="@+id/btn_new"
             android:layout_width="0dp"

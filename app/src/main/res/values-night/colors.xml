@@ -1,17 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Matte charcoal dark palette (mirror token names in values/colors.xml) -->
 <resources>
+    <!-- Canvas & Surfaces -->
     <color name="canvas_bg">#18181B</color>
     <color name="surface_deck">#232327</color>
     <color name="surface_key">#2D2D33</color>
     <color name="surface_key_pressed">#202025</color>
     <color name="surface_key_disabled">#25252A</color>
     <color name="surface_pill">#2B2B31</color>
+
+    <!-- Borders & Highlights -->
     <color name="border_hairline">#3A3A42</color>
     <color name="highlight_top_edge">#24FFFFFF</color>
+
+    <!-- Typography -->
     <color name="text_primary">#F0EDE6</color>
     <color name="text_secondary">#9A968E</color>
     <color name="text_completed">#5C5A55</color>
     <color name="text_disabled">#504E4A</color>
+
+    <!-- Accent & Progress -->
     <color name="accent_primary">#E86A3A</color>
     <color name="accent_primary_pressed">#CC562A</color>
     <color name="accent_primary_disabled">#5A3A2E</color>

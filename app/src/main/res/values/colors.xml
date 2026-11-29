@@ -1,17 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Warm daylight palette (mirror token names in values-night/colors.xml) -->
 <resources>
+    <!-- Canvas & Surfaces -->
     <color name="canvas_bg">#F2EFE9</color>
     <color name="surface_deck">#FAF8F4</color>
     <color name="surface_key">#F3F0EA</color>
     <color name="surface_key_pressed">#E7E2D9</color>
     <color name="surface_key_disabled">#ECE8E0</color>
     <color name="surface_pill">#EAE6DE</color>
+
+    <!-- Borders & Highlights -->
     <color name="border_hairline">#DCD6CA</color>
     <color name="highlight_top_edge">#CCFFFFFF</color>
+
+    <!-- Typography -->
     <color name="text_primary">#1F1D1A</color>
     <color name="text_secondary">#6F6A61</color>
     <color name="text_completed">#ABA498</color>
     <color name="text_disabled">#B8B2A7</color>
+
+    <!-- Accent & Progress -->
     <color name="accent_primary">#E05A2B</color>
     <color name="accent_primary_pressed">#C54A1F</color>
     <color name="accent_primary_disabled">#E6B5A3</color>
