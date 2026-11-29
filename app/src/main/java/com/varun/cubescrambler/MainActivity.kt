@@ -21,7 +21,16 @@ import com.varun.cubescrambler.databinding.ActivityMainBinding
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
+/**
+ * Single-activity host combining the full-screen OpenGL ES 3.0 cube canvas with the
+ * top scramble notation card, floating camera recenter button, and bottom control deck.
+ * All native OpenGL/scrambler calls are dispatched to the GLSurfaceView render thread.
+ */
 class MainActivity : AppCompatActivity() {
+
+    // ========================================================================
+    // State & Fields
+    // ========================================================================
 
     private lateinit var binding: ActivityMainBinding
     private var prevX: Float = 0f
@@ -38,6 +47,14 @@ class MainActivity : AppCompatActivity() {
     private var shouldResumePlay: Boolean = false
     private val autoPlayHandler = Handler(Looper.getMainLooper())
 
+    // ========================================================================
+    // Auto-Play Controls
+    // ========================================================================
+
+    /**
+     * Polls the GL thread every 80 ms; advances one move whenever the renderer's move
+     * queue and active animation finish, stopping automatically at the final move.
+     */
     private val autoPlayRunnable = object : Runnable {
         override fun run() {
             if (!isAutoPlaying) return
@@ -56,6 +73,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Starts sequential playback, automatically resetting a finished scramble to step 0 first. */
     private fun startAutoPlay() {
        if (movesList.isEmpty()) return
 
@@ -70,6 +88,7 @@ class MainActivity : AppCompatActivity() {
         autoPlayHandler.post(autoPlayRunnable)
     }
 
+    /** Halts sequential playback and restores the Play icon/label. */
     private fun stopAutoPlay() {
         if(!isAutoPlaying) return
         isAutoPlaying = false
@@ -78,6 +97,11 @@ class MainActivity : AppCompatActivity() {
         binding.labelPlayPause.setText(R.string.btn_play)
     }
 
+    // ========================================================================
+    // Theme & Display Helpers
+    // ========================================================================
+
+    /** Sends the resolved `canvas_bg` color (normalized 0..1 RGB) and dark flag to GL. Must run on GL thread. */
     private fun syncGlTheme(isDark: Boolean) {
         val bgColor = ContextCompat.getColor(this, R.color.canvas_bg)
         val r = Color.red(bgColor) / 255f
@@ -86,6 +110,7 @@ class MainActivity : AppCompatActivity() {
         nativeSetTheme(r, g, b, isDark)
     }
 
+    /** Updates the header theme pill's icon and label to match [mode]. */
     private fun updateThemePill(mode: ThemeMode) {
         val (iconRes, labelRes) = when (mode) {
             ThemeMode.AUTO -> R.drawable.ic_theme_auto to R.string.theme_auto
@@ -96,6 +121,7 @@ class MainActivity : AppCompatActivity() {
         binding.labelTheme.setText(labelRes)
     }
 
+    /** Enables or disables a tactile deck key while dimming its icon and label. */
     private fun setKeyEnabled(container: View, icon: View, label: View, enabled: Boolean, disabledAlpha: Float) {
         container.isEnabled = enabled
         val contentAlpha = if (enabled) 1.0f else disabledAlpha
@@ -103,6 +129,11 @@ class MainActivity : AppCompatActivity() {
         label.alpha = contentAlpha
     }
 
+    /**
+     * Rebuilds the spanned scramble notation (completed moves muted, active move highlighted
+     * with [MovePillSpan], upcoming moves primary), animates the progress bar, and updates
+     * Reset/Prev/Next enabled states for [currentStep].
+     */
     private fun updateScrambleDisplay(currentStep: Int, animateProgress: Boolean = true) {
         if (movesList.isEmpty()) return
 
@@ -156,7 +187,12 @@ class MainActivity : AppCompatActivity() {
         setKeyEnabled(binding.btnNext, binding.iconNext, binding.labelNext, canStepForward, 0.55f)
     }
 
+    // ========================================================================
+    // Activity Lifecycle & UI Wiring
+    // ========================================================================
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Apply night mode before super.onCreate so inflated resources match the active theme
         currentIsDark = ThemeManager.applyTheme(this)
         shouldResumePlay = savedInstanceState?.getBoolean("auto_playing", false) == true
         super.onCreate(savedInstanceState)
@@ -165,6 +201,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         ThemeManager.configureEdgeToEdge(this, currentIsDark)
 
+        // Pad floating card and control deck clear of system bars and display cutouts
         val density = resources.displayMetrics.density
         val baseTopMarginPx = (16 * density).toInt()
         val baseBottomMarginPx = (16 * density).toInt()
@@ -194,6 +231,7 @@ class MainActivity : AppCompatActivity() {
 
         updateThemePill(ThemeManager.getMode(this))
 
+        // Configure OpenGL ES 3.0 surface; restore existing native scramble across theme/config changes
         binding.glSurfaceView.setEGLContextClientVersion(3)
         binding.glSurfaceView.setRenderer(object : GLSurfaceView.Renderer {
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -221,6 +259,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        // Orbit cube on finger drag and reveal the floating camera recenter button
         binding.glSurfaceView.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_MOVE) {
                 val dx = event.x - prevX
@@ -242,6 +281,7 @@ class MainActivity : AppCompatActivity() {
             true
         }
 
+        // Cycle AUTO -> LIGHT -> DARK; only sync GL/system bars if the resolved dark state changed
         binding.btnTheme.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             val nextMode = ThemeManager.getMode(this).next()
@@ -255,6 +295,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Generate a fresh 20-move scramble and reset cube + UI to step 0
         binding.btnNew.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             binding.glSurfaceView.queueEvent {
@@ -267,6 +308,7 @@ class MainActivity : AppCompatActivity() {
             stopAutoPlay()
         }
 
+        // Step one move forward (cancels auto-play if active)
         binding.btnNext.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             binding.glSurfaceView.queueEvent {
@@ -278,6 +320,7 @@ class MainActivity : AppCompatActivity() {
             stopAutoPlay()
         }
 
+        // Step one move backward with inverse animation (cancels auto-play if active)
         binding.btnPrev.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             binding.glSurfaceView.queueEvent {
@@ -289,6 +332,7 @@ class MainActivity : AppCompatActivity() {
             stopAutoPlay()
         }
 
+        // Reset cube back to solved state while preserving the current scramble sequence
         binding.btnReset.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             binding.glSurfaceView.queueEvent {
@@ -300,6 +344,7 @@ class MainActivity : AppCompatActivity() {
             stopAutoPlay()
         }
 
+        // Smoothly animate camera back to default isometric angle and fade out the FAB
         binding.btnRecenter.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             binding.glSurfaceView.queueEvent { nativeResetCamera() }
@@ -313,6 +358,7 @@ class MainActivity : AppCompatActivity() {
                 .start()
         }
 
+        // Toggle sequential scramble playback
         binding.btnPlayPause.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             if (isAutoPlaying) {
@@ -325,6 +371,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Re-evaluate time-of-day AUTO theme in case daylight crossed 06:00 or 18:00 while paused
         if (ThemeManager.getMode(this) == ThemeMode.AUTO) {
             val shouldBeDark = ThemeManager.resolveIsDark(ThemeMode.AUTO)
             if (shouldBeDark != currentIsDark) {
@@ -339,6 +386,8 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         binding.glSurfaceView.onPause()
+        // Keep `isAutoPlaying` intact across configuration changes (e.g., rotation/theme switch)
+        // so `onSaveInstanceState` can resume playback, but stop playback when backgrounded.
         if (isChangingConfigurations) {
             autoPlayHandler.removeCallbacks(autoPlayRunnable)
         } else {
@@ -355,6 +404,10 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean("auto_playing", isAutoPlaying)
     }
+
+    // ========================================================================
+    // Native JNI Declarations
+    // ========================================================================
 
     /**
      * Native methods implemented by the 'cubescrambler' C++ library.
