@@ -4,6 +4,8 @@ import android.animation.ObjectAnimator
 import android.graphics.Color
 import android.opengl.GLSurfaceView
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -29,7 +31,52 @@ class MainActivity : AppCompatActivity() {
     private var currentIsDark: Boolean = true
     private var progressAnimator: ObjectAnimator? = null
 
-    private var isRecenterVisible: Boolean = false;
+    private var isRecenterVisible: Boolean = false
+
+    private var isAutoPlaying: Boolean = false
+    private var currentStep: Int = 0
+    private var shouldResumePlay: Boolean = false
+    private val autoPlayHandler = Handler(Looper.getMainLooper())
+
+    private val autoPlayRunnable = object : Runnable {
+        override fun run() {
+            if (!isAutoPlaying) return
+            binding.glSurfaceView.queueEvent {
+                if (!nativeIsBusy()) {
+                    val step = nativeNextStep()
+                    runOnUiThread {
+                        updateScrambleDisplay(step)
+                        if (step >= movesList.size) {
+                            stopAutoPlay()
+                        }
+                    }
+                }
+            }
+            autoPlayHandler.postDelayed(this, 80L)
+        }
+    }
+
+    private fun startAutoPlay() {
+       if (movesList.isEmpty()) return
+
+       if (currentStep >= movesList.size) {
+           binding.glSurfaceView.queueEvent { nativeReset() }
+       }
+
+        isAutoPlaying = true
+        binding.iconPlayPause.setImageResource(R.drawable.ic_pause);
+        binding.labelPlayPause.setText(R.string.btn_pause)
+        autoPlayHandler.removeCallbacks(autoPlayRunnable)
+        autoPlayHandler.post(autoPlayRunnable)
+    }
+
+    private fun stopAutoPlay() {
+        if(!isAutoPlaying) return
+        isAutoPlaying = false
+        autoPlayHandler.removeCallbacks(autoPlayRunnable)
+        binding.iconPlayPause.setImageResource(R.drawable.ic_play);
+        binding.labelPlayPause.setText(R.string.btn_play)
+    }
 
     private fun syncGlTheme(isDark: Boolean) {
         val bgColor = ContextCompat.getColor(this, R.color.canvas_bg)
@@ -100,6 +147,8 @@ class MainActivity : AppCompatActivity() {
             binding.scrambleProgress.progress = targetProgress
         }
 
+        this.currentStep = currentStep
+
         val canStepBack = currentStep > 0
         val canStepForward = currentStep < movesList.size
         setKeyEnabled(binding.btnReset, binding.iconReset, binding.labelReset, canStepBack, 0.42f)
@@ -109,6 +158,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         currentIsDark = ThemeManager.applyTheme(this)
+        shouldResumePlay = savedInstanceState?.getBoolean("auto_playing", false) == true
         super.onCreate(savedInstanceState)
 
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -155,6 +205,10 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     movesList = scramble.split(" ").filter { it.isNotEmpty() }
                     updateScrambleDisplay(step, animateProgress = false)
+                    if (shouldResumePlay) {
+                        shouldResumePlay = false
+                        startAutoPlay()
+                    }
                 }
             }
 
@@ -210,6 +264,7 @@ class MainActivity : AppCompatActivity() {
                     updateScrambleDisplay(0)
                 }
             }
+            stopAutoPlay()
         }
 
         binding.btnNext.setOnClickListener { view ->
@@ -220,6 +275,7 @@ class MainActivity : AppCompatActivity() {
                     updateScrambleDisplay(step)
                 }
             }
+            stopAutoPlay()
         }
 
         binding.btnPrev.setOnClickListener { view ->
@@ -230,6 +286,7 @@ class MainActivity : AppCompatActivity() {
                     updateScrambleDisplay(step)
                 }
             }
+            stopAutoPlay()
         }
 
         binding.btnReset.setOnClickListener { view ->
@@ -240,6 +297,7 @@ class MainActivity : AppCompatActivity() {
                     updateScrambleDisplay(0)
                 }
             }
+            stopAutoPlay()
         }
 
         binding.btnRecenter.setOnClickListener { view ->
@@ -253,6 +311,15 @@ class MainActivity : AppCompatActivity() {
                 .setDuration(140L)
                 .withEndAction { binding.btnRecenter.visibility = View.GONE }
                 .start()
+        }
+
+        binding.btnPlayPause.setOnClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            if (isAutoPlaying) {
+                stopAutoPlay()
+            } else {
+                startAutoPlay()
+            }
         }
     }
 
@@ -272,11 +339,21 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         binding.glSurfaceView.onPause()
+        if (isChangingConfigurations) {
+            autoPlayHandler.removeCallbacks(autoPlayRunnable)
+        } else {
+            stopAutoPlay()
+        }
     }
 
     override fun onDestroy() {
         progressAnimator?.cancel()
         super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("auto_playing", isAutoPlaying)
     }
 
     /**

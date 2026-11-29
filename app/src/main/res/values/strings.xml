@@ -10,6 +10,8 @@
     <string name="btn_prev">Prev</string>
     <string name="btn_next">Next</string>
     <string name="btn_new">New</string>
+    <string name="btn_play">Play</string>
+    <string name="btn_pause">Pause</string>
     <string name="step_counter_format">%1$d / %2$d</string>
     <string name="camera_reset">Reset camera angle</string>
 </resources>
