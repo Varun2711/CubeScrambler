@@ -1,12 +1,24 @@
+/**
+ * native-lib.cpp
+ * JNI bridge exposing CubeRenderer and Scrambler to MainActivity.
+ * The file-static singletons (`renderer`, `scrambler`, `hasScramble`) live in native
+ * process memory across Activity recreations (e.g., theme changes and screen rotations).
+ * Callers dispatch GL/cube-state methods via `glSurfaceView.queueEvent` on the GL thread.
+ */
+
 #include <jni.h>
 #include <string>
 #include "CubeRenderer.h"
 #include "Scrambler.h"
 
-
+// Persistent native singletons surviving Activity configuration changes
 static CubeRenderer renderer;
 static Scrambler scrambler;
 static bool hasScramble = false;
+
+// ============================================================================
+// OpenGL Lifecycle
+// ============================================================================
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeInit(JNIEnv* env, jobject /* this */) {
@@ -15,6 +27,7 @@ Java_com_varun_cubescrambler_MainActivity_nativeInit(JNIEnv* env, jobject /* thi
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeResize(JNIEnv* env, jobject /* this */, jint width, jint height) {
+    // Note: CubeRenderer::resize expects (height, width)
     renderer.resize(height, width);
 }
 
@@ -23,10 +36,18 @@ Java_com_varun_cubescrambler_MainActivity_nativeRender(JNIEnv* env, jobject /* t
     renderer.render();
 }
 
+// ============================================================================
+// Touch Input
+// ============================================================================
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeOnTouchDrag(JNIEnv* env, jobject /* this */, jfloat dx, jfloat dy) {
     renderer.onTouchDrag(dx, dy);
 }
+
+// ============================================================================
+// Scramble Generation & Stepping
+// ============================================================================
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeNewScramble(JNIEnv* env, jobject /* this */) {
@@ -63,6 +84,10 @@ Java_com_varun_cubescrambler_MainActivity_nativePrevStep(JNIEnv* env, jobject /*
     return scrambler.getCurrentStep();
 }
 
+// ============================================================================
+// Theme, State Queries & Playback Controls
+// ============================================================================
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeSetTheme(JNIEnv* env, jobject /* this */, jfloat r, jfloat g, jfloat b, jboolean isDark) {
     renderer.setTheme(r, g, b, isDark == JNI_TRUE);
@@ -70,6 +95,7 @@ Java_com_varun_cubescrambler_MainActivity_nativeSetTheme(JNIEnv* env, jobject /*
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeGetScramble(JNIEnv* env, jobject /* this */) {
+    // Return empty string before first scramble so Activity knows to generate an initial one
     if (!hasScramble) {
         return env->NewStringUTF("");
     }

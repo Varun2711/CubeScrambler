@@ -3,7 +3,11 @@
 #include "CubeRenderer.h"
 #include "Shaders.h"
 
+// ============================================================================
+// Easing & Animation Speed Controls
+// ============================================================================
 
+// Standard cubic ease-in-out curve mapping normalized time t in [0, 1] -> [0, 1].
 static inline float easeInOutCubic(float t) {
     return (t < 0.5f)
            ? (4.0f * t * t * t)
@@ -19,8 +23,13 @@ bool CubeRenderer::isBusy() {
     return isAnimating || !moveQueue.empty();
 }
 
+// ============================================================================
+// Per-Frame Animation Loop
+// ============================================================================
+
 void CubeRenderer::updateAnimation() {
 
+    // 1. Interpolate camera back to default (yaw, pitch) when recenter is active
     if (isResettingCamera) {
         camResetProgress += camResetSpeed;
         float eased = easeInOutCubic(camResetProgress);
@@ -34,6 +43,7 @@ void CubeRenderer::updateAnimation() {
         }
     }
 
+    // 2. Pop next queued move if idle
     if (!isAnimating && !moveQueue.empty()) {
         currentMove = moveQueue.front();
         moveQueue.pop();
@@ -43,7 +53,9 @@ void CubeRenderer::updateAnimation() {
         isAnimating = true;
     }
 
+    // 3. Advance active layer-turn animation; bake transform when complete
     if (isAnimating) {
+        // Slightly slower progress rate (0.74x) for 180-degree double turns so they remain readable
         float stepMultiplier = (std::abs(currentMove.quarterTurns) == 2) ? 0.74f : 1.0f;
         animProgress += animSpeed * stepMultiplier;
 
@@ -72,12 +84,17 @@ void CubeRenderer::updateAnimation() {
     }
 }
 
+// ============================================================================
+// Cube State Initialization & Reset
+// ============================================================================
+
 void CubeRenderer::resetCube() {
     while (!moveQueue.empty()) moveQueue.pop();
     isAnimating = false;
     animProgress = 0.0f;
     currentAngle = 0.0f;
 
+    // Populate all 27 cubies at solved grid positions {-1, 0, +1}^3 with outer stickers only
     int idx = 0;
     for (int x = -1; x <= 1; ++x) {
         for (int y = -1; y <= 1; ++y) {
@@ -100,12 +117,15 @@ void CubeRenderer::resetCube() {
     }
 }
 
+// ============================================================================
+// OpenGL ES Lifecycle (Init, Resize, Render)
+// ============================================================================
+
 void CubeRenderer::init() {
     glClearColor(bgR, bgG, bgB, 1.0f);
     glEnable(GL_DEPTH_TEST);
 
-    // compile shaders and create the program
-    // and then extract locations of uniform objects
+    // Compile shaders and cache uniform locations
     shaderProgram = createShaderProgram(VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC);
     uMVPLoc = glGetUniformLocation(shaderProgram, "uMVP");
     uModelLoc = glGetUniformLocation(shaderProgram, "uModel");
@@ -113,41 +133,39 @@ void CubeRenderer::init() {
     uCameraPosLoc = glGetUniformLocation(shaderProgram, "uCameraPos");
     uDarkModeLoc = glGetUniformLocation(shaderProgram, "uDarkMode");
 
-    // create vertex array object and vertex buffer object
+    // Allocate shared unit-cubie VAO/VBO (drawn 27 times per frame)
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
 
-    // bind array and buffers
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
 
-    // load data onto the buffer
     glBufferData(GL_ARRAY_BUFFER, sizeof(CUBIE_VERTICES), CUBIE_VERTICES, GL_STATIC_DRAW);
 
     constexpr GLsizei stride = 8 * sizeof(float);
 
-    // location = 0; aPos
+    // location = 0: aPos (vec3)
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void*)0);
     glEnableVertexAttribArray(0);
 
-    // location = 1; aNormal
+    // location = 1: aNormal (vec3)
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (void*)(3*sizeof(float)));
     glEnableVertexAttribArray(1);
 
-    // location = 2; aUV
+    // location = 2: aUV (vec2)
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, stride, (void*)(6*sizeof(float)));
     glEnableVertexAttribArray(2);
 
     glBindVertexArray(0);
 
-    // initialize view matrix
+    // Initialize default view matrix
     viewMatrix = Mat4::lookAt(
             Vec3{2.5f, 2.2f, 3.2f},
             Vec3{0.0f, 0.0f, 0.0f},
             Vec3{0.0f, 1.0f, 0.0f}
             );
 
-    // reset the cube only on first initialization to preserve state across theme switches
+    // Reset the cube only on first initialization so cubies survive theme switches / EGL recreation
     if (!hasInitializedCube) {
         resetCube();
         hasInitializedCube = true;
@@ -155,17 +173,17 @@ void CubeRenderer::init() {
 }
 
 void CubeRenderer::resize(int height, int width) {
-    // get viewport dimensions
     glViewport(0, 0, width, height);
 
-    // compute aspect ratio and generate project matrix
+    // 45-degree vertical FOV (0.785398 rad) perspective projection
     float aspect = (height > 0) ? (static_cast<float>(width) / static_cast<float>(height)) : 1.0f;
     projectionMatrix = Mat4::perspective(0.785398f, aspect, 0.1f, 100.0f);
 }
 
 void CubeRenderer::render() {
     updateAnimation();
-    // clear frame with current theme backdrop
+
+    // Clear frame with current theme backdrop
     glClearColor(bgR, bgG, bgB, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -174,8 +192,8 @@ void CubeRenderer::render() {
     glUniform1f(uDarkModeLoc, darkModeFactor);
     glBindVertexArray(vao);
 
+    // Convert spherical (yaw, pitch) camera orbit angles at fixed radius into world eye position
     const float radius = 13.5f;
-     //for a single cubie
     Vec3 eye = {
             radius * cos(pitch) * sin(yaw),
             radius * sin(pitch),
@@ -185,6 +203,7 @@ void CubeRenderer::render() {
     viewMatrix = Mat4::lookAt(eye, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f});
     glUniform3f(uCameraPosLoc, eye.x, eye.y, eye.z);
 
+    // Draw each of the 27 cubies, pre-multiplying any in-flight layer rotation around origin
     for (int i = 0; i < 27; ++i) {
         const Cubie& cubie = cubies[i];
         Mat4 model = Mat4::translate(cubie.x, cubie.y, cubie.z) * cubie.rotation;
@@ -193,11 +212,10 @@ void CubeRenderer::render() {
         }
         Mat4 mvp = projectionMatrix * viewMatrix * model;
 
-        // load model and mvp matrices
         glUniformMatrix4fv(uMVPLoc, 1, GL_FALSE, mvp.m);
         glUniformMatrix4fv(uModelLoc, 1, GL_FALSE, model.m);
 
-        // color the cubie
+        // Render each of the 6 cubie faces with its assigned sticker or plastic color
         for (int face = 0; face < 6; ++face) {
             const Vec3& c = cubie.colors[face];
             glUniform3f(uStickerColorLoc, c.x, c.y, c.z);
@@ -207,12 +225,18 @@ void CubeRenderer::render() {
     glBindVertexArray(0);
 }
 
+// ============================================================================
+// Touch Orbit & Move/Theme Configuration
+// ============================================================================
+
 void CubeRenderer::onTouchDrag(float dx, float dy) {
+    // Cancel any active camera recenter animation as soon as the user drags
     isResettingCamera = false;
 
     yaw -= dx * sensitivity;
     pitch += dy * sensitivity;
 
+    // Clamp pitch to [-1.4, +1.4] rad (~80 deg) to prevent gimbal flip over the poles
     if (pitch > 1.4f) pitch = 1.4f;
     if (pitch < -1.4f) pitch = -1.4f;
 }
@@ -234,6 +258,7 @@ void CubeRenderer::resetCamera() {
     camResetProgress = 0.0f;
     startYaw = yaw;
     startPitch = pitch;
+    // Wrap angular difference into [-pi, pi] so the camera always spins the shortest way back
     deltaYaw = std::remainder(DEFAULT_YAW - startYaw, 2.0f * M_PI);
 }
 
