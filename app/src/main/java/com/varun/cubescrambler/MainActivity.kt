@@ -1,6 +1,7 @@
 package com.varun.cubescrambler
 
 import android.animation.ObjectAnimator
+import android.content.Context
 import android.graphics.Color
 import android.opengl.GLSurfaceView
 import android.os.Bundle
@@ -9,6 +10,7 @@ import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.transition.TransitionManager
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -47,6 +49,15 @@ class MainActivity : AppCompatActivity() {
     private var shouldResumePlay: Boolean = false
     private val autoPlayHandler = Handler(Looper.getMainLooper())
 
+    private var currentSpeed: Float = 1.0f
+
+    private fun formatSpeed(multiplier: Float): String {
+        return if ((multiplier*10) % 1f == 0f) {
+            String.format("%.1fx", multiplier)
+        } else {
+            String.format("%.2fx", multiplier)
+        }
+    }
     // ========================================================================
     // Auto-Play Controls
     // ========================================================================
@@ -82,7 +93,7 @@ class MainActivity : AppCompatActivity() {
        }
 
         isAutoPlaying = true
-        binding.iconPlayPause.setImageResource(R.drawable.ic_pause);
+        binding.iconPlayPause.setImageResource(R.drawable.ic_pause)
         binding.labelPlayPause.setText(R.string.btn_pause)
         autoPlayHandler.removeCallbacks(autoPlayRunnable)
         autoPlayHandler.post(autoPlayRunnable)
@@ -93,7 +104,7 @@ class MainActivity : AppCompatActivity() {
         if(!isAutoPlaying) return
         isAutoPlaying = false
         autoPlayHandler.removeCallbacks(autoPlayRunnable)
-        binding.iconPlayPause.setImageResource(R.drawable.ic_play);
+        binding.iconPlayPause.setImageResource(R.drawable.ic_play)
         binding.labelPlayPause.setText(R.string.btn_play)
     }
 
@@ -231,12 +242,19 @@ class MainActivity : AppCompatActivity() {
 
         updateThemePill(ThemeManager.getMode(this))
 
+        val prefs = getSharedPreferences("cube_scrambler_prefs", Context.MODE_PRIVATE)
+        val rawSpeed = prefs.getFloat("anim_speed", 1.0f).coerceIn(0.5f, 2.5f)
+        currentSpeed = (Math.round(rawSpeed / 0.25f) * 0.25f).coerceIn(0.5f, 2.5f)
+        binding.speedSlider.value = currentSpeed
+        binding.labelSpeed.text = formatSpeed(currentSpeed)
+
         // Configure OpenGL ES 3.0 surface; restore existing native scramble across theme/config changes
         binding.glSurfaceView.setEGLContextClientVersion(3)
         binding.glSurfaceView.setRenderer(object : GLSurfaceView.Renderer {
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
                 nativeInit()
                 syncGlTheme(currentIsDark)
+                nativeSetAnimSpeed(currentSpeed)
                 val existing = nativeGetScramble()
                 val scramble = if (existing.isEmpty()) nativeNewScramble() else existing
                 val step = if (existing.isEmpty()) 0 else nativeGetCurrentStep()
@@ -268,10 +286,10 @@ class MainActivity : AppCompatActivity() {
                 binding.glSurfaceView.queueEvent { nativeOnTouchDrag(dx, dy) }
 
                 if (!isRecenterVisible && (dx != 0f || dy != 0f)) {
-                    isRecenterVisible = true;
-                    binding.btnRecenter.visibility = View.VISIBLE;
-                    binding.btnRecenter.animate().cancel();
-                    binding.btnRecenter.animate().alpha(1f).setDuration(160L).start();
+                    isRecenterVisible = true
+                    binding.btnRecenter.visibility = View.VISIBLE
+                    binding.btnRecenter.animate().cancel()
+                    binding.btnRecenter.animate().alpha(1f).setDuration(160L).start()
                 }
             }
 
@@ -366,6 +384,20 @@ class MainActivity : AppCompatActivity() {
             } else {
                 startAutoPlay()
             }
+        }
+
+        binding.btnSpeed.setOnClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            TransitionManager.beginDelayedTransition(binding.scrambleCard)
+            binding.speedDrawer.visibility =
+                if (binding.speedDrawer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+
+        binding.speedSlider.addOnChangeListener { _, value, _ ->
+            currentSpeed = value
+            binding.labelSpeed.text = formatSpeed(value)
+            binding.glSurfaceView.queueEvent { nativeSetAnimSpeed(value) }
+            prefs.edit().putFloat("anim_speed", value).apply()
         }
     }
 
