@@ -59,6 +59,7 @@ private:
     GLint uHasStickerLoc = -1;
     GLint uCameraPosLoc = -1;
     GLint uDarkModeLoc = -1;
+    GLint uHalfSizeLoc = -1;
 
     // ------------------------------------------------------------------------
     // Theme & Scene Initialization State
@@ -77,7 +78,6 @@ private:
     Mat4 projectionMatrix = Mat4::identity();
     Mat4 viewMatrix = Mat4::identity();
 
-    static constexpr float PI = 3.14159265358979323846f;
     static constexpr float HALF_PI = 1.57079632679489661923f;
     static constexpr float TWO_PI = 6.28318530717958647692f;
 

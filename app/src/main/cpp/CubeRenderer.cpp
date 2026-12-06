@@ -35,7 +35,8 @@ bool CubeRenderer::needsRender() const {
 }
 
 bool CubeRenderer::isCameraDefault() const {
-    return std::abs(yaw - DEFAULT_YAW) < 0.01f && std::abs(pitch - DEFAULT_PITCH) < 0.01f;
+    return std::abs(std::remainder(yaw - DEFAULT_YAW, TWO_PI)) < 0.01f
+           && std::abs(pitch - DEFAULT_PITCH) < 0.01f;
 }
 
 // ============================================================================
@@ -185,6 +186,7 @@ void CubeRenderer::init() {
         uModelLoc = glGetUniformLocation(shaderProgram, "uModel");
         uStickerColorLoc = glGetUniformLocation(shaderProgram, "uStickerColor");
         uHasStickerLoc = glGetUniformLocation(shaderProgram, "uHasSticker");
+        uHalfSizeLoc = glGetUniformLocation(shaderProgram, "uHalfSize");
         uCameraPosLoc = glGetUniformLocation(shaderProgram, "uCameraPos");
         uDarkModeLoc = glGetUniformLocation(shaderProgram, "uDarkMode");
     }
@@ -239,6 +241,7 @@ void CubeRenderer::render() {
 
     glUseProgram(shaderProgram);
     glUniform1f(uDarkModeLoc, darkModeFactor);
+    glUniform1f(uHalfSizeLoc, S);
     glBindVertexArray(vao);
 
     // Convert spherical (yaw, pitch) camera orbit angles at fixed radius into world eye position

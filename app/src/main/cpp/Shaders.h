@@ -52,6 +52,7 @@ in vec2 vUV;
 uniform mat4 uModel;        // Per-cubie world transform (transforms object-space normals)
 uniform vec3 uStickerColor; // Face RGB (or PLASTIC_COLOR for internal faces)
 uniform float uHasSticker;  // 1.0 for outer stickered faces, 0.0 for internal plastic faces
+uniform float uHalfSize;    // Cubie half-extent S from CubieMesh.h
 uniform vec3 uCameraPos;    // World-space eye position for specular highlights
 uniform float uDarkMode;    // 0.0 = light theme, 1.0 = dark theme (softens glare & luminance)
 
@@ -61,7 +62,7 @@ void main() {
     // 1. Procedural 3D Cubie Edge Bevel computed in object space so all 6 faces
     //    bevel symmetrically regardless of cubie orientation or rotation history.
     vec3 localN = normalize(vLocalNormal);
-    vec3 localPlane = (vLocalPos - localN * dot(vLocalPos, localN)) / 0.498;
+    vec3 localPlane = (vLocalPos - localN * dot(vLocalPos, localN)) / uHalfSize;
     vec3 bevelZone = max(abs(localPlane) - vec3(0.88), 0.0) / 0.12;
     vec3 bevelOffset = sign(localPlane) * bevelZone * bevelZone * 0.45;
     vec3 N_face = normalize(mat3(uModel) * localN);

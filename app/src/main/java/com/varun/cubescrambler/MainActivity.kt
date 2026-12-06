@@ -37,14 +37,18 @@ class MainActivity : AppCompatActivity() {
     // ========================================================================
 
     private lateinit var binding: ActivityMainBinding
+    private var downX: Float = 0f
+    private var downY: Float = 0f
     private var prevX: Float = 0f
     private var prevY: Float = 0f
     private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
     private var hasDragged: Boolean = false
 
     private var movesList: List<String> = emptyList()
+    @Volatile private var totalMoves: Int = 0
     private var currentIsDark: Boolean = true
     private var progressAnimator: ObjectAnimator? = null
+    private var pendingSpeedSave: Runnable? = null
 
     private var isRecenterVisible: Boolean = false
 
@@ -80,6 +84,13 @@ class MainActivity : AppCompatActivity() {
     // Auto-Play Controls
     // ========================================================================
 
+    /** Restores the Play icon, label, and accessibility description on the main thread. */
+    private fun resetPlayPauseUi() {
+        binding.iconPlayPause.setImageResource(R.drawable.ic_play)
+        binding.labelPlayPause.setText(R.string.btn_play)
+        binding.btnPlayPause.contentDescription = getString(R.string.btn_play)
+    }
+
     /** Starts sequential playback, automatically resetting a finished scramble to step 0 first. */
     private fun startAutoPlay() {
         if (movesList.isEmpty()) return
@@ -99,9 +110,7 @@ class MainActivity : AppCompatActivity() {
     /** Halts sequential playback and restores the Play icon/label. */
     private fun stopAutoPlay() {
         if (!isAutoPlaying.compareAndSet(true, false)) return
-        binding.iconPlayPause.setImageResource(R.drawable.ic_play)
-        binding.labelPlayPause.setText(R.string.btn_play)
-        binding.btnPlayPause.contentDescription = getString(R.string.btn_play)
+        resetPlayPauseUi()
         queueGlEvent { nativeClearAutoPlayDelay() }
     }
 
@@ -256,10 +265,12 @@ class MainActivity : AppCompatActivity() {
                 nativeSetAnimSpeed(currentSpeed)
                 val existing = nativeGetScramble()
                 val scramble = if (existing.isEmpty()) nativeNewScramble() else existing
+                val parsedMoves = scramble.split(" ").filter { it.isNotEmpty() }
+                totalMoves = parsedMoves.size
                 val step = if (existing.isEmpty()) 0 else nativeGetCurrentStep()
                 val showRecenter = !nativeIsCameraDefault()
                 runOnUiThread {
-                    movesList = scramble.split(" ").filter { it.isNotEmpty() }
+                    movesList = parsedMoves
                     updateScrambleDisplay(step, animateProgress = false)
                     syncRecenterVisibility(showRecenter)
                     if (shouldResumePlay) {
@@ -275,14 +286,21 @@ class MainActivity : AppCompatActivity() {
 
             override fun onDrawFrame(gl: GL10?) {
                 nativeRender()
-                // Drive sequential auto-play directly on frame completion to eliminate polling jitter
+                // Drive sequential auto-play directly on frame completion; clear auto-play
+                // synchronously on the GL thread at the final step to prevent trailing frames.
                 if (isAutoPlaying.get() && !nativeIsBusy()) {
                     val step = nativeNextStep()
-                    nativeArmAutoPlayDelay()
+                    val reachedEnd = totalMoves > 0 && step >= totalMoves
+                    if (reachedEnd) {
+                        isAutoPlaying.set(false)
+                        nativeClearAutoPlayDelay()
+                    } else {
+                        nativeArmAutoPlayDelay()
+                    }
                     runOnUiThread {
                         updateScrambleDisplay(step)
-                        if (step >= movesList.size) {
-                            stopAutoPlay()
+                        if (reachedEnd) {
+                            resetPlayPauseUi()
                         }
                     }
                 }
@@ -293,12 +311,15 @@ class MainActivity : AppCompatActivity() {
         })
         binding.glSurfaceView.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
 
-        // Multi-touch safe orbit drag: tracks active pointer ID so extra fingers never jump the camera
+        // Multi-touch safe orbit drag gated by touchSlop from initial touch-down so taps never
+        // trigger camera rotation or reveal the recenter FAB, while slow drags never trigger click.
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
         binding.glSurfaceView.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     activePointerId = event.getPointerId(0)
+                    downX = event.x
+                    downY = event.y
                     prevX = event.x
                     prevY = event.y
                     hasDragged = false
@@ -308,21 +329,25 @@ class MainActivity : AppCompatActivity() {
                     if (idx != -1) {
                         val x = event.getX(idx)
                         val y = event.getY(idx)
-                        val dx = x - prevX
-                        val dy = y - prevY
-                        prevX = x
-                        prevY = y
-
-                        if (hasDragged || kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > touchSlop || dx != 0f || dy != 0f) {
-                            if (kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > touchSlop * 0.25) {
+                        if (!hasDragged) {
+                            if (kotlin.math.hypot((x - downX).toDouble(), (y - downY).toDouble()) > touchSlop) {
                                 hasDragged = true
+                                prevX = x
+                                prevY = y
                             }
-                            queueGlEvent { nativeOnTouchDrag(dx, dy) }
-                            if (!isRecenterVisible && (dx != 0f || dy != 0f)) {
-                                isRecenterVisible = true
-                                binding.btnRecenter.visibility = View.VISIBLE
-                                binding.btnRecenter.animate().cancel()
-                                binding.btnRecenter.animate().alpha(1f).setDuration(160L).start()
+                        } else {
+                            val dx = x - prevX
+                            val dy = y - prevY
+                            prevX = x
+                            prevY = y
+                            if (dx != 0f || dy != 0f) {
+                                queueGlEvent { nativeOnTouchDrag(dx, dy) }
+                                if (!isRecenterVisible) {
+                                    isRecenterVisible = true
+                                    binding.btnRecenter.visibility = View.VISIBLE
+                                    binding.btnRecenter.animate().cancel()
+                                    binding.btnRecenter.animate().alpha(1f).setDuration(160L).start()
+                                }
                             }
                         }
                     }
@@ -336,6 +361,10 @@ class MainActivity : AppCompatActivity() {
                         activePointerId = event.getPointerId(newIndex)
                         prevX = event.getX(newIndex)
                         prevY = event.getY(newIndex)
+                        if (!hasDragged) {
+                            downX = prevX
+                            downY = prevY
+                        }
                     }
                 }
                 MotionEvent.ACTION_UP -> {
@@ -363,50 +392,52 @@ class MainActivity : AppCompatActivity() {
         // Generate a fresh 20-move scramble and reset cube + UI to step 0
         binding.btnNew.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            stopAutoPlay()
             queueGlEvent {
                 val scramble = nativeNewScramble()
+                val parsedMoves = scramble.split(" ").filter { it.isNotEmpty() }
+                totalMoves = parsedMoves.size
                 runOnUiThread {
-                    movesList = scramble.split(" ").filter { it.isNotEmpty() }
+                    movesList = parsedMoves
                     updateScrambleDisplay(0)
                 }
             }
-            stopAutoPlay()
         }
 
-        // Step one move forward (cancels auto-play if active)
+        // Step one move forward (cancels auto-play before queueing so GL thread cannot race)
         binding.btnNext.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            stopAutoPlay()
             queueGlEvent {
                 val step = nativeNextStep()
                 runOnUiThread {
                     updateScrambleDisplay(step)
                 }
             }
-            stopAutoPlay()
         }
 
-        // Step one move backward with inverse animation (cancels auto-play if active)
+        // Step one move backward with inverse animation (cancels auto-play first)
         binding.btnPrev.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            stopAutoPlay()
             queueGlEvent {
                 val step = nativePrevStep()
                 runOnUiThread {
                     updateScrambleDisplay(step)
                 }
             }
-            stopAutoPlay()
         }
 
         // Reset cube back to solved state while preserving the current scramble sequence
         binding.btnReset.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            stopAutoPlay()
             queueGlEvent {
                 nativeReset()
                 runOnUiThread {
                     updateScrambleDisplay(0)
                 }
             }
-            stopAutoPlay()
         }
 
         // Smoothly animate camera back to default isometric angle and fade out the FAB
@@ -440,17 +471,28 @@ class MainActivity : AppCompatActivity() {
                 if (binding.speedDrawer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
 
-        binding.speedSlider.addOnChangeListener { _, value, _ ->
+        binding.speedSlider.addOnChangeListener { slider, value, fromUser ->
             currentSpeed = value
             binding.labelSpeed.text = formatSpeed(value)
             queueGlEvent { nativeSetAnimSpeed(value) }
+            if (fromUser) {
+                // Debounce disk writes so keyboard/a11y adjustments persist without spamming I/O
+                pendingSpeedSave?.let { slider.removeCallbacks(it) }
+                val saveTask = Runnable {
+                    prefs.edit().putFloat(KEY_ANIM_SPEED, value).apply()
+                }
+                pendingSpeedSave = saveTask
+                slider.postDelayed(saveTask, 200L)
+            }
         }
 
-        // Persist speed preference once on release rather than writing to disk on every drag frame
+        // Flush speed preference immediately when touch drag ends
         binding.speedSlider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
             override fun onStartTrackingTouch(slider: Slider) = Unit
 
             override fun onStopTrackingTouch(slider: Slider) {
+                pendingSpeedSave?.let { slider.removeCallbacks(it) }
+                pendingSpeedSave = null
                 prefs.edit().putFloat(KEY_ANIM_SPEED, slider.value).apply()
             }
         })
@@ -481,6 +523,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        pendingSpeedSave?.let { binding.speedSlider.removeCallbacks(it) }
+        pendingSpeedSave = null
         progressAnimator?.cancel()
         super.onDestroy()
     }
