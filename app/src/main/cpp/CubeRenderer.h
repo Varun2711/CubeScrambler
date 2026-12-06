@@ -52,6 +52,7 @@ private:
     GLint uMVPLoc = -1;
     GLint uModelLoc = -1;
     GLint uStickerColorLoc = -1;
+    GLint uHasStickerLoc = -1;
     GLint uCameraPosLoc = -1;
     GLint uDarkModeLoc = -1;
 

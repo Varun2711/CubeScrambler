@@ -106,12 +106,19 @@ void CubeRenderer::resetCube() {
 
                 c.rotation = Mat4::identity();
 
-                c.colors[0] = (x ==  1) ? FACE_COLORS[0] : PLASTIC_COLOR; // +X Right
-                c.colors[1] = (x == -1) ? FACE_COLORS[1] : PLASTIC_COLOR; // -X Left
-                c.colors[2] = (y ==  1) ? FACE_COLORS[2] : PLASTIC_COLOR; // +Y Up
-                c.colors[3] = (y == -1) ? FACE_COLORS[3] : PLASTIC_COLOR; // -Y Down
-                c.colors[4] = (z ==  1) ? FACE_COLORS[4] : PLASTIC_COLOR; // +Z Front
-                c.colors[5] = (z == -1) ? FACE_COLORS[5] : PLASTIC_COLOR; // -Z Back
+                c.hasSticker[0] = (x ==  1);
+                c.hasSticker[1] = (x == -1);
+                c.hasSticker[2] = (y ==  1);
+                c.hasSticker[3] = (y == -1);
+                c.hasSticker[4] = (z ==  1);
+                c.hasSticker[5] = (z == -1);
+
+                c.colors[0] = c.hasSticker[0] ? FACE_COLORS[0] : PLASTIC_COLOR; // +X Right
+                c.colors[1] = c.hasSticker[1] ? FACE_COLORS[1] : PLASTIC_COLOR; // -X Left
+                c.colors[2] = c.hasSticker[2] ? FACE_COLORS[2] : PLASTIC_COLOR; // +Y Up
+                c.colors[3] = c.hasSticker[3] ? FACE_COLORS[3] : PLASTIC_COLOR; // -Y Down
+                c.colors[4] = c.hasSticker[4] ? FACE_COLORS[4] : PLASTIC_COLOR; // +Z Front
+                c.colors[5] = c.hasSticker[5] ? FACE_COLORS[5] : PLASTIC_COLOR; // -Z Back
             }
         }
     }
@@ -124,14 +131,18 @@ void CubeRenderer::resetCube() {
 void CubeRenderer::init() {
     glClearColor(bgR, bgG, bgB, 1.0f);
     glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE); // All 6 cubie faces are CCW outward; skip back-facing triangles
 
     // Compile shaders and cache uniform locations
     shaderProgram = createShaderProgram(VERTEX_SHADER_SRC, FRAGMENT_SHADER_SRC);
-    uMVPLoc = glGetUniformLocation(shaderProgram, "uMVP");
-    uModelLoc = glGetUniformLocation(shaderProgram, "uModel");
-    uStickerColorLoc = glGetUniformLocation(shaderProgram, "uStickerColor");
-    uCameraPosLoc = glGetUniformLocation(shaderProgram, "uCameraPos");
-    uDarkModeLoc = glGetUniformLocation(shaderProgram, "uDarkMode");
+    if (shaderProgram != 0) {
+        uMVPLoc = glGetUniformLocation(shaderProgram, "uMVP");
+        uModelLoc = glGetUniformLocation(shaderProgram, "uModel");
+        uStickerColorLoc = glGetUniformLocation(shaderProgram, "uStickerColor");
+        uHasStickerLoc = glGetUniformLocation(shaderProgram, "uHasSticker");
+        uCameraPosLoc = glGetUniformLocation(shaderProgram, "uCameraPos");
+        uDarkModeLoc = glGetUniformLocation(shaderProgram, "uDarkMode");
+    }
 
     // Allocate shared unit-cubie VAO/VBO (drawn 27 times per frame)
     glGenVertexArrays(1, &vao);
@@ -186,7 +197,7 @@ void CubeRenderer::render() {
     // Clear frame with current theme backdrop
     glClearColor(bgR, bgG, bgB, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
+    if (shaderProgram == 0) return;
 
     glUseProgram(shaderProgram);
     glUniform1f(uDarkModeLoc, darkModeFactor);
@@ -203,9 +214,12 @@ void CubeRenderer::render() {
     viewMatrix = Mat4::lookAt(eye, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f});
     glUniform3f(uCameraPosLoc, eye.x, eye.y, eye.z);
 
-    // Draw each of the 27 cubies, pre-multiplying any in-flight layer rotation around origin
+    // Draw each of the 26 visible cubies (skip invisible center core at origin),
+    // pre-multiplying any in-flight layer rotation around origin
     for (int i = 0; i < 27; ++i) {
         const Cubie& cubie = cubies[i];
+        if (cubie.x == 0 && cubie.y == 0 && cubie.z == 0) continue;
+
         Mat4 model = Mat4::translate(cubie.x, cubie.y, cubie.z) * cubie.rotation;
         if (isAnimating && isCubeInLayer(cubie, currentMove.axis, currentMove.layer)) {
             model = getRotationMatrix(currentMove.axis, currentAngle) * model;
@@ -219,6 +233,7 @@ void CubeRenderer::render() {
         for (int face = 0; face < 6; ++face) {
             const Vec3& c = cubie.colors[face];
             glUniform3f(uStickerColorLoc, c.x, c.y, c.z);
+            glUniform1f(uHasStickerLoc, cubie.hasSticker[face] ? 1.0f : 0.0f);
             glDrawArrays(GL_TRIANGLES, face*6, 6);
         }
     }

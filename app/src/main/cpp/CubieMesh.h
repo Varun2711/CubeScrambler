@@ -83,7 +83,7 @@ const Vec3 FACE_COLORS[6] = {
         {0.059f, 0.588f, 0.961f}  // -Z Back:  Blue   (#0F96F5)
 };
 
-// Internal/un-stickered cubie core color (max channel < 0.10 so shader treats it as bare plastic)
+// Internal/un-stickered cubie core color
 const Vec3 PLASTIC_COLOR = {0.05f, 0.05f, 0.06f};
 
 // ============================================================================
@@ -92,9 +92,10 @@ const Vec3 PLASTIC_COLOR = {0.05f, 0.05f, 0.06f};
 
 // Represents one of the 27 cubies in the 3x3x3 cube.
 struct Cubie {
-    int x, y, z;     // Discrete grid coordinates in {-1, 0, +1}
-    Mat4 rotation;   // Accumulated 3D orientation from all completed moves
-    Vec3 colors[6];  // Face colors indexed [0..5] matching CUBIE_VERTICES face order
+    int x, y, z;        // Discrete grid coordinates in {-1, 0, +1}
+    Mat4 rotation;      // Accumulated 3D orientation from all completed moves
+    Vec3 colors[6];     // Face colors indexed [0..5] matching CUBIE_VERTICES face order
+    bool hasSticker[6]; // Explicit outer sticker flag per face [0..5]
 };
 
 // Represents a single outer-layer twist on the 3x3x3 cube.

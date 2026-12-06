@@ -13,7 +13,7 @@
 // Vertex Shader (GLSL ES 3.00)
 // ============================================================================
 
-const char* VERTEX_SHADER_SRC = R"(#version 300 es
+inline constexpr const char* VERTEX_SHADER_SRC = R"(#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUV;
@@ -21,16 +21,17 @@ layout(location = 2) in vec2 aUV;
 uniform mat4 uMVP;   // Combined Model-View-Projection matrix
 uniform mat4 uModel; // Per-cubie world transform (translation + accumulated & active rotation)
 
-out vec3 vNormal;    // World-space face normal
-out vec3 vWorldPos;  // World-space fragment position for view vector calculation
-out vec2 vUV;        // Face-local UVs in [-1, 1] for procedural bevels and stickers
+out vec3 vLocalPos;    // Object-space vertex position for orientation-invariant edge bevels
+out vec3 vLocalNormal; // Object-space face normal
+out vec3 vWorldPos;    // World-space fragment position for view vector calculation
+out vec2 vUV;          // Face-local UVs in [-1, 1] for rounded-rectangle stickers
 
 void main() {
     vec4 worldPos = uModel * vec4(aPos, 1.0);
     gl_Position = uMVP * vec4(aPos, 1.0);
 
-    // Rotate normal by the upper-left 3x3 of uModel (safe since uModel has no non-uniform scale)
-    vNormal = mat3(uModel) * aNormal;
+    vLocalPos = aPos;
+    vLocalNormal = aNormal;
     vWorldPos = worldPos.xyz;
     vUV = aUV;
 }
@@ -40,34 +41,34 @@ void main() {
 // Fragment Shader (GLSL ES 3.00)
 // ============================================================================
 
-const char* FRAGMENT_SHADER_SRC = R"(#version 300 es
+inline constexpr const char* FRAGMENT_SHADER_SRC = R"(#version 300 es
 precision highp float;
 
-in vec3 vNormal;
+in vec3 vLocalPos;
+in vec3 vLocalNormal;
 in vec3 vWorldPos;
 in vec2 vUV;
 
+uniform mat4 uModel;        // Per-cubie world transform (transforms object-space normals)
 uniform vec3 uStickerColor; // Face RGB (or PLASTIC_COLOR for internal faces)
+uniform float uHasSticker;  // 1.0 for outer stickered faces, 0.0 for internal plastic faces
 uniform vec3 uCameraPos;    // World-space eye position for specular highlights
 uniform float uDarkMode;    // 0.0 = light theme, 1.0 = dark theme (softens glare & luminance)
 
 out vec4 fragColor;
 
 void main() {
-    vec3 N_face = normalize(vNormal);
+    // 1. Procedural 3D Cubie Edge Bevel computed in object space so all 6 faces
+    //    bevel symmetrically regardless of cubie orientation or rotation history.
+    vec3 localN = normalize(vLocalNormal);
+    vec3 localPlane = (vLocalPos - localN * dot(vLocalPos, localN)) / 0.498;
+    vec3 bevelZone = max(abs(localPlane) - vec3(0.88), 0.0) / 0.12;
+    vec3 bevelOffset = sign(localPlane) * bevelZone * bevelZone * 0.45;
+    vec3 N_face = normalize(mat3(uModel) * localN);
+    vec3 N_beveled = normalize(mat3(uModel) * normalize(localN + bevelOffset));
 
-    // Build an orthonormal tangent basis on the face to bend normals along beveled edges
-    vec3 upRef = (abs(N_face.y) < 0.99) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-    vec3 T = normalize(cross(upRef, N_face));
-    vec3 B = cross(N_face, T);
-
-    // 1. Procedural 3D Cubie Edge Bevel (outer 12% of the cubie face)
-    vec2 bevelZone = max(abs(vUV) - vec2(0.88, 0.88), 0.0) / 0.12;
-    vec2 bevelSlope = sign(vUV) * bevelZone * bevelZone * 0.45;
-    vec3 N_beveled = normalize(N_face + T * bevelSlope.x + B * bevelSlope.y);
-
-    // 2. Detect whether this face is an outer sticker face or an inner black-plastic face
-    float isOuterFace = step(0.10, max(uStickerColor.r, max(uStickerColor.g, uStickerColor.b)));
+    // 2. Explicit sticker presence passed via uniform (avoids RGB threshold heuristics)
+    float isOuterFace = uHasSticker;
 
     // 3. Procedural Rounded Sticker SDF (covers inner 87% with corner radius 0.08)
     vec2 d = abs(vUV) - vec2(0.79, 0.79);
@@ -82,7 +83,7 @@ void main() {
     vec3 plasticColor = mix(vec3(0.06, 0.065, 0.075), vec3(0.02, 0.02, 0.025), edgeGroove);
 
     vec3 baseColor = mix(plasticColor, uStickerColor, isSticker);
-    vec3 N = mix(N_beveled, N_face, isSticker * 0.85);
+    vec3 N = normalize(mix(N_beveled, N_face, isSticker * 0.85));
 
     // 4. Symmetric Dual Studio Lights (Equal front & back key lights so colors never dull)
     vec3 V = normalize(uCameraPos - vWorldPos);
@@ -115,7 +116,7 @@ void main() {
 // Shader Compilation & Linking Helpers
 // ============================================================================
 
-// Compiles a GLSL shader stage and logs diagnostics to logcat on failure.
+// Compiles a GLSL shader stage; deletes the handle and returns 0 on failure.
 inline GLuint compileShader(GLenum type, const char* source) {
     GLuint shader = glCreateShader(type);
     glShaderSource(shader, 1, &source, nullptr);
@@ -128,15 +129,22 @@ inline GLuint compileShader(GLenum type, const char* source) {
         char infoLog[512];
         glGetShaderInfoLog(shader, 512, nullptr, infoLog);
         __android_log_print(ANDROID_LOG_ERROR, "CubeScrambler", "Shader compile error: %s", infoLog);
+        glDeleteShader(shader);
+        return 0;
     }
 
     return shader;
 }
 
-// Links vertex + fragment shaders into a GL program and frees intermediate shader objects.
+// Links vertex + fragment shaders into a GL program; cleans up and returns 0 on failure.
 inline GLuint createShaderProgram(const char* vsSource, const char* fsSource) {
     GLuint vs = compileShader(GL_VERTEX_SHADER, vsSource);
     GLuint fs = compileShader(GL_FRAGMENT_SHADER, fsSource);
+    if (vs == 0 || fs == 0) {
+        if (vs != 0) glDeleteShader(vs);
+        if (fs != 0) glDeleteShader(fs);
+        return 0;
+    }
 
     GLuint program = glCreateProgram();
     glAttachShader(program, vs);
@@ -150,6 +158,10 @@ inline GLuint createShaderProgram(const char* vsSource, const char* fsSource) {
         char infoLog[512];
         glGetProgramInfoLog(program, 512, nullptr, infoLog);
         __android_log_print(ANDROID_LOG_ERROR, "CubeScrambler", "Program Link Error: %s", infoLog);
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+        glDeleteProgram(program);
+        return 0;
     }
 
     glDeleteShader(vs);
