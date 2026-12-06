@@ -87,28 +87,7 @@ void CubeRenderer::updateAnimation() {
         animProgress += BASE_TURN_RATE * speedMultiplier * stepMultiplier * dt;
 
         if (animProgress >= 1.0f) {
-            Mat4 rot = getRotationMatrix(currentMove.axis, targetAngle);
-            for (auto& c : cubies) {
-                if (isCubeInLayer(c, currentMove.axis, currentMove.layer)) {
-                    auto oldX = static_cast<float>(c.x);
-                    auto oldY = static_cast<float>(c.y);
-                    auto oldZ = static_cast<float>(c.z);
-                    // Rotate the cubie's (x, y, z) grid coordinates to its new {-1, 0, +1} slot
-                    c.x = static_cast<int>(std::round(rot.m[0] * oldX + rot.m[4] * oldY + rot.m[8]  * oldZ));
-                    c.y = static_cast<int>(std::round(rot.m[1] * oldX + rot.m[5] * oldY + rot.m[9]  * oldZ));
-                    c.z = static_cast<int>(std::round(rot.m[2] * oldX + rot.m[6] * oldY + rot.m[10] * oldZ));
-
-                    // Bake the completed 90/180-deg turn and snap rotation entries to exact {-1, 0, +1}
-                    // so floating-point cos(pi/2) residuals never accumulate over long sessions.
-                    c.rotation = rot * c.rotation;
-                    for (int col = 0; col < 3; ++col) {
-                        for (int row = 0; row < 3; ++row) {
-                            float& entry = c.rotation.m[col * 4 + row];
-                            entry = std::round(entry);
-                        }
-                    }
-                }
-            }
+            applyMoveToCubies(cubies, currentMove);
 
             animProgress = 0.0f;
             currentAngle = 0.0f;

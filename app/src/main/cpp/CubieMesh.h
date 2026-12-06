@@ -115,6 +115,36 @@ inline bool isCubeInLayer(const Cubie& c, int axis, int layer) {
     return (axis == 0) ? c.x == layer : (axis == 1) ? c.y == layer : c.z == layer;
 }
 
+// Applies a completed Move to all matching cubies in `cubies`, updating their discrete
+// {-1, 0, +1}^3 grid slots and baking snapped {-1, 0, +1} 3x3 orientation matrices.
+inline void applyMoveToCubies(Cubie (&cubies)[27], const Move& move) {
+    constexpr float HALF_PI = 1.57079632679489661923f;
+    const Mat4 rot = getRotationMatrix(move.axis, static_cast<float>(move.quarterTurns) * HALF_PI);
+
+    for (Cubie& c : cubies) {
+        if (!isCubeInLayer(c, move.axis, move.layer)) continue;
+
+        const float oldX = static_cast<float>(c.x);
+        const float oldY = static_cast<float>(c.y);
+        const float oldZ = static_cast<float>(c.z);
+
+        // Rotate the cubie's (x, y, z) grid coordinates to its new {-1, 0, +1} slot
+        c.x = static_cast<int>(std::round(rot.m[0] * oldX + rot.m[4] * oldY + rot.m[8]  * oldZ));
+        c.y = static_cast<int>(std::round(rot.m[1] * oldX + rot.m[5] * oldY + rot.m[9]  * oldZ));
+        c.z = static_cast<int>(std::round(rot.m[2] * oldX + rot.m[6] * oldY + rot.m[10] * oldZ));
+
+        // Bake the completed 90/180-deg turn and snap rotation entries to exact {-1, 0, +1}
+        // so floating-point cos(pi/2) residuals never accumulate over long sessions.
+        c.rotation = rot * c.rotation;
+        for (int col = 0; col < 3; ++col) {
+            for (int row = 0; row < 3; ++row) {
+                float& entry = c.rotation.m[col * 4 + row];
+                entry = std::round(entry);
+            }
+        }
+    }
+}
+
 
 
 
