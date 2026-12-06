@@ -1,4 +1,4 @@
-#include <cmath>
+#include <cstdlib>
 #include "Scrambler.h"
 
 // ============================================================================
@@ -13,17 +13,18 @@ void Scrambler::generateMoves(int c) {
     int prevAxis = -1;
     int prevLayer = -2;
     int secondPrevAxis = -1;
-    int currAxis, currLayer;
+    int currAxis = 0;
+    int currLayer = 1;
 
-    std::uniform_int_distribution axisDist(0,2);
-    std::uniform_int_distribution layerDist(-1, 1);
-    std::uniform_int_distribution turnDist(0, 2);
+    std::uniform_int_distribution<int> axisDist(0, 2);
+    std::uniform_int_distribution<int> layerDist(0, 1);
+    std::uniform_int_distribution<int> turnDist(0, 2);
 
-    for (int i=0; i < c; ++i) {
+    for (int i = 0; i < c; ++i) {
         int qt = turnDist(rng);
         do {
             currAxis = axisDist(rng);
-            // Collapse 3-way [-1, 1] sample into outer layers only (-1 or +1, skipping middle slice 0)
+            // Sample outer layers uniformly: 0 -> -1 (L/D/B), 1 -> +1 (R/U/F)
             currLayer = (layerDist(rng) == 0) ? -1 : 1;
         // Reject: (1) turning the exact same face twice in a row (e.g., R R'), and
         // (2) three consecutive moves along the same axis (e.g., R L R), since opposite faces commute.
@@ -35,7 +36,7 @@ void Scrambler::generateMoves(int c) {
         // Map random turn index `qt` (0, 1, 2) to right-hand-rule quarterTurns:
         // qt == 0 -> -currLayer (face clockwise), qt == 1 -> +currLayer (face counter-clockwise),
         // qt == 2 -> -2 * currLayer (180-degree double turn).
-        moves.push_back(Move{currAxis, currLayer, (qt == 0)? -currLayer : (qt == 1)? +currLayer : -2*currLayer});
+        moves.push_back(Move{currAxis, currLayer, (qt == 0) ? -currLayer : (qt == 1) ? +currLayer : -2 * currLayer});
     }
 }
 
@@ -107,7 +108,9 @@ std::string Scrambler::getScrambleString() {
         res.append(" ");
     }
 
-    res.pop_back(); // Trim trailing space
+    if (!res.empty()) {
+        res.pop_back(); // Trim trailing space
+    }
     return res;
 }
 
