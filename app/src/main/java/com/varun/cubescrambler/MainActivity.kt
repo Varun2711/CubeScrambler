@@ -12,12 +12,15 @@ import android.transition.TransitionManager
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.slider.Slider
 import com.varun.cubescrambler.databinding.ActivityMainBinding
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
@@ -36,6 +39,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var prevX: Float = 0f
     private var prevY: Float = 0f
+    private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var hasDragged: Boolean = false
 
     private var movesList: List<String> = emptyList()
     private var currentIsDark: Boolean = true
@@ -50,10 +55,10 @@ class MainActivity : AppCompatActivity() {
     private var currentSpeed: Float = 1.0f
 
     private fun formatSpeed(multiplier: Float): String {
-        return if ((multiplier*10) % 1f == 0f) {
-            String.format("%.1fx", multiplier)
+        return if ((multiplier * 10f) % 1f == 0f) {
+            String.format(Locale.US, "%.1fx", multiplier)
         } else {
-            String.format("%.2fx", multiplier)
+            String.format(Locale.US, "%.2fx", multiplier)
         }
     }
 
@@ -61,6 +66,14 @@ class MainActivity : AppCompatActivity() {
     private fun queueGlEvent(block: () -> Unit) {
         binding.glSurfaceView.queueEvent(block)
         binding.glSurfaceView.requestRender()
+    }
+
+    /** Restores or updates the camera recenter FAB visibility without playing a fade animation. */
+    private fun syncRecenterVisibility(visible: Boolean) {
+        isRecenterVisible = visible
+        binding.btnRecenter.animate().cancel()
+        binding.btnRecenter.visibility = if (visible) View.VISIBLE else View.GONE
+        binding.btnRecenter.alpha = if (visible) 1f else 0f
     }
 
     // ========================================================================
@@ -79,6 +92,7 @@ class MainActivity : AppCompatActivity() {
         isAutoPlaying.set(true)
         binding.iconPlayPause.setImageResource(R.drawable.ic_pause)
         binding.labelPlayPause.setText(R.string.btn_pause)
+        binding.btnPlayPause.contentDescription = getString(R.string.btn_pause)
         queueGlEvent { nativeClearAutoPlayDelay() }
     }
 
@@ -87,6 +101,7 @@ class MainActivity : AppCompatActivity() {
         if (!isAutoPlaying.compareAndSet(true, false)) return
         binding.iconPlayPause.setImageResource(R.drawable.ic_play)
         binding.labelPlayPause.setText(R.string.btn_play)
+        binding.btnPlayPause.contentDescription = getString(R.string.btn_play)
         queueGlEvent { nativeClearAutoPlayDelay() }
     }
 
@@ -224,14 +239,14 @@ class MainActivity : AppCompatActivity() {
 
         updateThemePill(ThemeManager.getMode(this))
 
-        val prefs = getSharedPreferences("cube_scrambler_prefs", Context.MODE_PRIVATE)
-        val rawSpeed = prefs.getFloat("anim_speed", 1.0f).coerceIn(0.5f, 2.5f)
+        val prefs = getSharedPreferences(ThemeManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val rawSpeed = prefs.getFloat(KEY_ANIM_SPEED, 1.0f).coerceIn(0.5f, 2.5f)
         currentSpeed = (Math.round(rawSpeed / 0.25f) * 0.25f).coerceIn(0.5f, 2.5f)
         binding.speedSlider.value = currentSpeed
         binding.labelSpeed.text = formatSpeed(currentSpeed)
 
         // Configure OpenGL ES 3.0 surface with dirty-mode rendering and preserved EGL context;
-        // restore existing native scramble across theme/config changes.
+        // restore existing native scramble and camera recenter visibility across config changes.
         binding.glSurfaceView.setEGLContextClientVersion(3)
         binding.glSurfaceView.setPreserveEGLContextOnPause(true)
         binding.glSurfaceView.setRenderer(object : GLSurfaceView.Renderer {
@@ -242,9 +257,11 @@ class MainActivity : AppCompatActivity() {
                 val existing = nativeGetScramble()
                 val scramble = if (existing.isEmpty()) nativeNewScramble() else existing
                 val step = if (existing.isEmpty()) 0 else nativeGetCurrentStep()
+                val showRecenter = !nativeIsCameraDefault()
                 runOnUiThread {
                     movesList = scramble.split(" ").filter { it.isNotEmpty() }
                     updateScrambleDisplay(step, animateProgress = false)
+                    syncRecenterVisibility(showRecenter)
                     if (shouldResumePlay) {
                         shouldResumePlay = false
                         startAutoPlay()
@@ -276,40 +293,71 @@ class MainActivity : AppCompatActivity() {
         })
         binding.glSurfaceView.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
 
-        // Orbit cube on finger drag and reveal the floating camera recenter button
-        binding.glSurfaceView.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_MOVE) {
-                val dx = event.x - prevX
-                val dy = event.y - prevY
+        // Multi-touch safe orbit drag: tracks active pointer ID so extra fingers never jump the camera
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+        binding.glSurfaceView.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    activePointerId = event.getPointerId(0)
+                    prevX = event.x
+                    prevY = event.y
+                    hasDragged = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val idx = event.findPointerIndex(activePointerId)
+                    if (idx != -1) {
+                        val x = event.getX(idx)
+                        val y = event.getY(idx)
+                        val dx = x - prevX
+                        val dy = y - prevY
+                        prevX = x
+                        prevY = y
 
-                queueGlEvent { nativeOnTouchDrag(dx, dy) }
-
-                if (!isRecenterVisible && (dx != 0f || dy != 0f)) {
-                    isRecenterVisible = true
-                    binding.btnRecenter.visibility = View.VISIBLE
-                    binding.btnRecenter.animate().cancel()
-                    binding.btnRecenter.animate().alpha(1f).setDuration(160L).start()
+                        if (hasDragged || kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > touchSlop || dx != 0f || dy != 0f) {
+                            if (kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > touchSlop * 0.25) {
+                                hasDragged = true
+                            }
+                            queueGlEvent { nativeOnTouchDrag(dx, dy) }
+                            if (!isRecenterVisible && (dx != 0f || dy != 0f)) {
+                                isRecenterVisible = true
+                                binding.btnRecenter.visibility = View.VISIBLE
+                                binding.btnRecenter.animate().cancel()
+                                binding.btnRecenter.animate().alpha(1f).setDuration(160L).start()
+                            }
+                        }
+                    }
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    val pointerIndex = event.actionIndex
+                    val pointerId = event.getPointerId(pointerIndex)
+                    if (pointerId == activePointerId) {
+                        // Hand off tracking cleanly to another remaining finger
+                        val newIndex = if (pointerIndex == 0) 1 else 0
+                        activePointerId = event.getPointerId(newIndex)
+                        prevX = event.getX(newIndex)
+                        prevY = event.getY(newIndex)
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!hasDragged) {
+                        view.performClick()
+                    }
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
                 }
             }
-
-            prevX = event.x
-            prevY = event.y
-
             true
         }
 
-        // Cycle AUTO -> LIGHT -> DARK; only sync GL/system bars if the resolved dark state changed
+        // Cycle AUTO -> LIGHT -> DARK; AppCompatDelegate triggers clean recreation if night mode flips
         binding.btnTheme.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             val nextMode = ThemeManager.getMode(this).next()
             ThemeManager.setMode(this, nextMode)
             updateThemePill(nextMode)
-            val nextIsDark = ThemeManager.applyTheme(this)
-            if (nextIsDark != currentIsDark) {
-                currentIsDark = nextIsDark
-                ThemeManager.configureEdgeToEdge(this, nextIsDark)
-                queueGlEvent { syncGlTheme(nextIsDark) }
-            }
+            ThemeManager.applyTheme(this)
         }
 
         // Generate a fresh 20-move scramble and reset cube + UI to step 0
@@ -396,19 +444,26 @@ class MainActivity : AppCompatActivity() {
             currentSpeed = value
             binding.labelSpeed.text = formatSpeed(value)
             queueGlEvent { nativeSetAnimSpeed(value) }
-            prefs.edit().putFloat("anim_speed", value).apply()
         }
+
+        // Persist speed preference once on release rather than writing to disk on every drag frame
+        binding.speedSlider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: Slider) = Unit
+
+            override fun onStopTrackingTouch(slider: Slider) {
+                prefs.edit().putFloat(KEY_ANIM_SPEED, slider.value).apply()
+            }
+        })
     }
 
     override fun onResume() {
         super.onResume()
-        // Re-evaluate time-of-day AUTO theme in case daylight crossed 06:00 or 18:00 while paused
+        // Re-evaluate time-of-day AUTO theme in case daylight crossed 06:00 or 18:00 while paused;
+        // if dark mode flips, applyTheme triggers activity recreation which re-syncs GL/insets.
         if (ThemeManager.getMode(this) == ThemeMode.AUTO) {
             val shouldBeDark = ThemeManager.resolveIsDark(ThemeMode.AUTO)
             if (shouldBeDark != currentIsDark) {
-                currentIsDark = ThemeManager.applyTheme(this)
-                ThemeManager.configureEdgeToEdge(this, currentIsDark)
-                queueGlEvent { syncGlTheme(currentIsDark) }
+                ThemeManager.applyTheme(this)
             }
         }
         binding.glSurfaceView.onResume()
@@ -463,6 +518,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val PROGRESS_MAX = 2000
+        private const val KEY_ANIM_SPEED = "anim_speed"
 
         init {
             System.loadLibrary("cubescrambler")

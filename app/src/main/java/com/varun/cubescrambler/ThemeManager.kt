@@ -30,7 +30,7 @@ enum class ThemeMode {
  * updates [AppCompatDelegate] night mode, and configures true edge-to-edge system bars.
  */
 object ThemeManager {
-    private const val PREFS_NAME = "cube_scrambler_prefs"
+    const val PREFS_NAME = "cube_scrambler_prefs"
     private const val KEY_THEME_MODE = "theme_mode"
 
     /** Reads the persisted [ThemeMode], defaulting to [ThemeMode.AUTO] if unset or invalid. */
