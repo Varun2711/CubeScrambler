@@ -121,3 +121,23 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_com_varun_cubescrambler_MainActivity_nativeIsBusy(JNIEnv* /* env */, jobject /* this */) {
     return renderer.isBusy() ? JNI_TRUE : JNI_FALSE;
 }
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeNeedsRender(JNIEnv* /* env */, jobject /* this */) {
+    return renderer.needsRender() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeIsCameraDefault(JNIEnv* /* env */, jobject /* this */) {
+    return renderer.isCameraDefault() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeArmAutoPlayDelay(JNIEnv* /* env */, jobject /* this */) {
+    renderer.armAutoPlayDelay();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_varun_cubescrambler_MainActivity_nativeClearAutoPlayDelay(JNIEnv* /* env */, jobject /* this */) {
+    renderer.clearAutoPlayDelay();
+}

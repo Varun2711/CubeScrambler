@@ -18,8 +18,24 @@ void CubeRenderer::setAnimSpeed(float multiplier) {
     speedMultiplier = std::clamp(multiplier, 0.5f, 2.5f);
 }
 
+void CubeRenderer::armAutoPlayDelay() {
+    autoPlayDelayRemaining = BASE_AUTOPLAY_BEAT_SEC / speedMultiplier;
+}
+
+void CubeRenderer::clearAutoPlayDelay() {
+    autoPlayDelayRemaining = 0.0f;
+}
+
 bool CubeRenderer::isBusy() const {
-    return isAnimating || !moveQueue.empty();
+    return isAnimating || !moveQueue.empty() || autoPlayDelayRemaining > 0.0f;
+}
+
+bool CubeRenderer::needsRender() const {
+    return isAnimating || !moveQueue.empty() || isResettingCamera || autoPlayDelayRemaining > 0.0f;
+}
+
+bool CubeRenderer::isCameraDefault() const {
+    return std::abs(yaw - DEFAULT_YAW) < 0.01f && std::abs(pitch - DEFAULT_PITCH) < 0.01f;
 }
 
 // ============================================================================
@@ -101,8 +117,13 @@ void CubeRenderer::updateAnimation() {
         }
     }
 
+    // 4. Tick down inter-move auto-play beat only after the active move finishes
+    if (!isAnimating && moveQueue.empty() && autoPlayDelayRemaining > 0.0f) {
+        autoPlayDelayRemaining = std::max(0.0f, autoPlayDelayRemaining - dt);
+    }
+
     // Reset dt anchor when idle so paused intervals never cause a jump on wake-up
-    if (!isAnimating && moveQueue.empty() && !isResettingCamera) {
+    if (!needsRender()) {
         hasLastFrameTime = false;
     }
 }
@@ -116,6 +137,7 @@ void CubeRenderer::resetCube() {
     isAnimating = false;
     animProgress = 0.0f;
     currentAngle = 0.0f;
+    autoPlayDelayRemaining = 0.0f;
 
     // Populate all 27 cubies at solved grid positions {-1, 0, +1}^3 with outer stickers only
     int idx = 0;

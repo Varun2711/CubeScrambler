@@ -38,7 +38,11 @@ public:
 
     void setTheme(float r, float g, float b, bool darkMode);
     void setAnimSpeed(float multiplier);
+    void armAutoPlayDelay();
+    void clearAutoPlayDelay();
     bool isBusy() const;
+    bool needsRender() const;
+    bool isCameraDefault() const;
 
 private:
     // ------------------------------------------------------------------------
@@ -96,6 +100,7 @@ private:
     // ------------------------------------------------------------------------
 
     static constexpr float BASE_TURN_RATE = 3.9f;     // Progress/sec (~0.26s per 90-deg turn at 1.0x)
+    static constexpr float BASE_AUTOPLAY_BEAT_SEC = 0.10f; // Inter-move pause at 1.0x speed
     static constexpr float MAX_DELTA_TIME_SEC = 0.05f; // Clamp frame dt to prevent large jumps on resume
 
     Cubie cubies[27];
@@ -103,10 +108,11 @@ private:
     std::queue<Move> moveQueue;
     bool isAnimating = false;
     Move currentMove{0, 1, 0};
-    float animProgress = 0.0f;    // Normalized [0, 1] progress for currentMove
-    float currentAngle = 0.0f;    // Eased angle in radians applied to active slice
-    float targetAngle = 0.0f;     // Total target rotation in radians (quarterTurns * pi/2)
-    float speedMultiplier = 1.0f; // User speed multiplier [0.5x, 2.5x]
+    float animProgress = 0.0f;         // Normalized [0, 1] progress for currentMove
+    float currentAngle = 0.0f;         // Eased angle in radians applied to active slice
+    float targetAngle = 0.0f;          // Total target rotation in radians (quarterTurns * pi/2)
+    float speedMultiplier = 1.0f;      // User speed multiplier [0.5x, 2.5x]
+    float autoPlayDelayRemaining = 0.0f; // Remaining inter-move beat timer (seconds)
 
     std::chrono::steady_clock::time_point lastFrameTime{};
     bool hasLastFrameTime = false;

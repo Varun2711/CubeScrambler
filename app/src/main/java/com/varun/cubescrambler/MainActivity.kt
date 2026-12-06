@@ -5,8 +5,6 @@ import android.content.Context
 import android.graphics.Color
 import android.opengl.GLSurfaceView
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -20,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.varun.cubescrambler.databinding.ActivityMainBinding
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -44,10 +43,9 @@ class MainActivity : AppCompatActivity() {
 
     private var isRecenterVisible: Boolean = false
 
-    private var isAutoPlaying: Boolean = false
+    private val isAutoPlaying = AtomicBoolean(false)
     private var currentStep: Int = 0
     private var shouldResumePlay: Boolean = false
-    private val autoPlayHandler = Handler(Looper.getMainLooper())
 
     private var currentSpeed: Float = 1.0f
 
@@ -58,54 +56,38 @@ class MainActivity : AppCompatActivity() {
             String.format("%.2fx", multiplier)
         }
     }
+
+    /** Queues work onto the GL thread and immediately requests a dirty-mode frame redraw. */
+    private fun queueGlEvent(block: () -> Unit) {
+        binding.glSurfaceView.queueEvent(block)
+        binding.glSurfaceView.requestRender()
+    }
+
     // ========================================================================
     // Auto-Play Controls
     // ========================================================================
 
-    /**
-     * Polls the GL thread every 80 ms; advances one move whenever the renderer's move
-     * queue and active animation finish, stopping automatically at the final move.
-     */
-    private val autoPlayRunnable = object : Runnable {
-        override fun run() {
-            if (!isAutoPlaying) return
-            binding.glSurfaceView.queueEvent {
-                if (!nativeIsBusy()) {
-                    val step = nativeNextStep()
-                    runOnUiThread {
-                        updateScrambleDisplay(step)
-                        if (step >= movesList.size) {
-                            stopAutoPlay()
-                        }
-                    }
-                }
-            }
-            autoPlayHandler.postDelayed(this, 80L)
-        }
-    }
-
     /** Starts sequential playback, automatically resetting a finished scramble to step 0 first. */
     private fun startAutoPlay() {
-       if (movesList.isEmpty()) return
+        if (movesList.isEmpty()) return
 
-       if (currentStep >= movesList.size) {
-           binding.glSurfaceView.queueEvent { nativeReset() }
-       }
+        if (currentStep >= movesList.size) {
+            updateScrambleDisplay(0, animateProgress = false)
+            queueGlEvent { nativeReset() }
+        }
 
-        isAutoPlaying = true
+        isAutoPlaying.set(true)
         binding.iconPlayPause.setImageResource(R.drawable.ic_pause)
         binding.labelPlayPause.setText(R.string.btn_pause)
-        autoPlayHandler.removeCallbacks(autoPlayRunnable)
-        autoPlayHandler.post(autoPlayRunnable)
+        queueGlEvent { nativeClearAutoPlayDelay() }
     }
 
     /** Halts sequential playback and restores the Play icon/label. */
     private fun stopAutoPlay() {
-        if(!isAutoPlaying) return
-        isAutoPlaying = false
-        autoPlayHandler.removeCallbacks(autoPlayRunnable)
+        if (!isAutoPlaying.compareAndSet(true, false)) return
         binding.iconPlayPause.setImageResource(R.drawable.ic_play)
         binding.labelPlayPause.setText(R.string.btn_play)
+        queueGlEvent { nativeClearAutoPlayDelay() }
     }
 
     // ========================================================================
@@ -248,8 +230,10 @@ class MainActivity : AppCompatActivity() {
         binding.speedSlider.value = currentSpeed
         binding.labelSpeed.text = formatSpeed(currentSpeed)
 
-        // Configure OpenGL ES 3.0 surface; restore existing native scramble across theme/config changes
+        // Configure OpenGL ES 3.0 surface with dirty-mode rendering and preserved EGL context;
+        // restore existing native scramble across theme/config changes.
         binding.glSurfaceView.setEGLContextClientVersion(3)
+        binding.glSurfaceView.setPreserveEGLContextOnPause(true)
         binding.glSurfaceView.setRenderer(object : GLSurfaceView.Renderer {
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
                 nativeInit()
@@ -274,8 +258,23 @@ class MainActivity : AppCompatActivity() {
 
             override fun onDrawFrame(gl: GL10?) {
                 nativeRender()
+                // Drive sequential auto-play directly on frame completion to eliminate polling jitter
+                if (isAutoPlaying.get() && !nativeIsBusy()) {
+                    val step = nativeNextStep()
+                    nativeArmAutoPlayDelay()
+                    runOnUiThread {
+                        updateScrambleDisplay(step)
+                        if (step >= movesList.size) {
+                            stopAutoPlay()
+                        }
+                    }
+                }
+                if (nativeNeedsRender() || isAutoPlaying.get()) {
+                    binding.glSurfaceView.requestRender()
+                }
             }
         })
+        binding.glSurfaceView.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
 
         // Orbit cube on finger drag and reveal the floating camera recenter button
         binding.glSurfaceView.setOnTouchListener { _, event ->
@@ -283,7 +282,7 @@ class MainActivity : AppCompatActivity() {
                 val dx = event.x - prevX
                 val dy = event.y - prevY
 
-                binding.glSurfaceView.queueEvent { nativeOnTouchDrag(dx, dy) }
+                queueGlEvent { nativeOnTouchDrag(dx, dy) }
 
                 if (!isRecenterVisible && (dx != 0f || dy != 0f)) {
                     isRecenterVisible = true
@@ -309,14 +308,14 @@ class MainActivity : AppCompatActivity() {
             if (nextIsDark != currentIsDark) {
                 currentIsDark = nextIsDark
                 ThemeManager.configureEdgeToEdge(this, nextIsDark)
-                binding.glSurfaceView.queueEvent { syncGlTheme(nextIsDark) }
+                queueGlEvent { syncGlTheme(nextIsDark) }
             }
         }
 
         // Generate a fresh 20-move scramble and reset cube + UI to step 0
         binding.btnNew.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            binding.glSurfaceView.queueEvent {
+            queueGlEvent {
                 val scramble = nativeNewScramble()
                 runOnUiThread {
                     movesList = scramble.split(" ").filter { it.isNotEmpty() }
@@ -329,7 +328,7 @@ class MainActivity : AppCompatActivity() {
         // Step one move forward (cancels auto-play if active)
         binding.btnNext.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            binding.glSurfaceView.queueEvent {
+            queueGlEvent {
                 val step = nativeNextStep()
                 runOnUiThread {
                     updateScrambleDisplay(step)
@@ -341,7 +340,7 @@ class MainActivity : AppCompatActivity() {
         // Step one move backward with inverse animation (cancels auto-play if active)
         binding.btnPrev.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            binding.glSurfaceView.queueEvent {
+            queueGlEvent {
                 val step = nativePrevStep()
                 runOnUiThread {
                     updateScrambleDisplay(step)
@@ -353,7 +352,7 @@ class MainActivity : AppCompatActivity() {
         // Reset cube back to solved state while preserving the current scramble sequence
         binding.btnReset.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            binding.glSurfaceView.queueEvent {
+            queueGlEvent {
                 nativeReset()
                 runOnUiThread {
                     updateScrambleDisplay(0)
@@ -365,7 +364,7 @@ class MainActivity : AppCompatActivity() {
         // Smoothly animate camera back to default isometric angle and fade out the FAB
         binding.btnRecenter.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            binding.glSurfaceView.queueEvent { nativeResetCamera() }
+            queueGlEvent { nativeResetCamera() }
 
             isRecenterVisible = false
             binding.btnRecenter.animate().cancel()
@@ -379,7 +378,7 @@ class MainActivity : AppCompatActivity() {
         // Toggle sequential scramble playback
         binding.btnPlayPause.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            if (isAutoPlaying) {
+            if (isAutoPlaying.get()) {
                 stopAutoPlay()
             } else {
                 startAutoPlay()
@@ -396,7 +395,7 @@ class MainActivity : AppCompatActivity() {
         binding.speedSlider.addOnChangeListener { _, value, _ ->
             currentSpeed = value
             binding.labelSpeed.text = formatSpeed(value)
-            binding.glSurfaceView.queueEvent { nativeSetAnimSpeed(value) }
+            queueGlEvent { nativeSetAnimSpeed(value) }
             prefs.edit().putFloat("anim_speed", value).apply()
         }
     }
@@ -409,10 +408,11 @@ class MainActivity : AppCompatActivity() {
             if (shouldBeDark != currentIsDark) {
                 currentIsDark = ThemeManager.applyTheme(this)
                 ThemeManager.configureEdgeToEdge(this, currentIsDark)
-                binding.glSurfaceView.queueEvent { syncGlTheme(currentIsDark) }
+                queueGlEvent { syncGlTheme(currentIsDark) }
             }
         }
         binding.glSurfaceView.onResume()
+        binding.glSurfaceView.requestRender()
     }
 
     override fun onPause() {
@@ -420,9 +420,7 @@ class MainActivity : AppCompatActivity() {
         binding.glSurfaceView.onPause()
         // Keep `isAutoPlaying` intact across configuration changes (e.g., rotation/theme switch)
         // so `onSaveInstanceState` can resume playback, but stop playback when backgrounded.
-        if (isChangingConfigurations) {
-            autoPlayHandler.removeCallbacks(autoPlayRunnable)
-        } else {
+        if (!isChangingConfigurations) {
             stopAutoPlay()
         }
     }
@@ -434,7 +432,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean("auto_playing", isAutoPlaying)
+        outState.putBoolean("auto_playing", isAutoPlaying.get())
     }
 
     // ========================================================================
@@ -458,6 +456,10 @@ class MainActivity : AppCompatActivity() {
     external fun nativeResetCamera()
     external fun nativeSetAnimSpeed(multiplier: Float)
     external fun nativeIsBusy(): Boolean
+    external fun nativeNeedsRender(): Boolean
+    external fun nativeIsCameraDefault(): Boolean
+    external fun nativeArmAutoPlayDelay()
+    external fun nativeClearAutoPlayDelay()
 
     companion object {
         private const val PROGRESS_MAX = 2000
