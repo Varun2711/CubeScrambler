@@ -15,11 +15,10 @@ static inline float easeInOutCubic(float t) {
 }
 
 void CubeRenderer::setAnimSpeed(float multiplier) {
-    multiplier = std::clamp(multiplier, 0.5f, 2.5f);
-    animSpeed = BASE_ANIM_SPEED * multiplier;
+    speedMultiplier = std::clamp(multiplier, 0.5f, 2.5f);
 }
 
-bool CubeRenderer::isBusy() {
+bool CubeRenderer::isBusy() const {
     return isAnimating || !moveQueue.empty();
 }
 
@@ -28,18 +27,29 @@ bool CubeRenderer::isBusy() {
 // ============================================================================
 
 void CubeRenderer::updateAnimation() {
+    // Compute frame-rate-independent delta time (seconds)
+    const auto now = std::chrono::steady_clock::now();
+    float dt = 0.0f;
+    if (!hasLastFrameTime) {
+        hasLastFrameTime = true;
+    } else {
+        dt = std::chrono::duration<float>(now - lastFrameTime).count();
+        dt = std::clamp(dt, 0.0f, MAX_DELTA_TIME_SEC);
+    }
+    lastFrameTime = now;
 
     // 1. Interpolate camera back to default (yaw, pitch) when recenter is active
     if (isResettingCamera) {
-        camResetProgress += camResetSpeed;
-        float eased = easeInOutCubic(camResetProgress);
-        yaw = startYaw + deltaYaw*eased;
-        pitch = startPitch + (DEFAULT_PITCH - startPitch)*eased;
-
+        camResetProgress += CAM_RESET_RATE * dt;
         if (camResetProgress >= 1.0f) {
             isResettingCamera = false;
+            camResetProgress = 0.0f;
             yaw = DEFAULT_YAW;
             pitch = DEFAULT_PITCH;
+        } else {
+            float eased = easeInOutCubic(camResetProgress);
+            yaw = startYaw + deltaYaw * eased;
+            pitch = startPitch + (DEFAULT_PITCH - startPitch) * eased;
         }
     }
 
@@ -49,19 +59,19 @@ void CubeRenderer::updateAnimation() {
         moveQueue.pop();
         animProgress = 0.0f;
         currentAngle = 0.0f;
-        targetAngle = static_cast<float>(currentMove.quarterTurns) * static_cast<float>(M_PI_2);
+        targetAngle = static_cast<float>(currentMove.quarterTurns) * HALF_PI;
         isAnimating = true;
     }
 
-    // 3. Advance active layer-turn animation; bake transform when complete
+    // 3. Advance active layer-turn animation; bake & snap transform when complete
     if (isAnimating) {
         // Slightly slower progress rate (0.74x) for 180-degree double turns so they remain readable
         float stepMultiplier = (std::abs(currentMove.quarterTurns) == 2) ? 0.74f : 1.0f;
-        animProgress += animSpeed * stepMultiplier;
+        animProgress += BASE_TURN_RATE * speedMultiplier * stepMultiplier * dt;
 
         if (animProgress >= 1.0f) {
             Mat4 rot = getRotationMatrix(currentMove.axis, targetAngle);
-            for (auto & c : cubies) {
+            for (auto& c : cubies) {
                 if (isCubeInLayer(c, currentMove.axis, currentMove.layer)) {
                     auto oldX = static_cast<float>(c.x);
                     auto oldY = static_cast<float>(c.y);
@@ -70,8 +80,16 @@ void CubeRenderer::updateAnimation() {
                     c.x = static_cast<int>(std::round(rot.m[0] * oldX + rot.m[4] * oldY + rot.m[8]  * oldZ));
                     c.y = static_cast<int>(std::round(rot.m[1] * oldX + rot.m[5] * oldY + rot.m[9]  * oldZ));
                     c.z = static_cast<int>(std::round(rot.m[2] * oldX + rot.m[6] * oldY + rot.m[10] * oldZ));
-                    // Bake the completed 90/180-deg turn into the cubie's orientation
+
+                    // Bake the completed 90/180-deg turn and snap rotation entries to exact {-1, 0, +1}
+                    // so floating-point cos(pi/2) residuals never accumulate over long sessions.
                     c.rotation = rot * c.rotation;
+                    for (int col = 0; col < 3; ++col) {
+                        for (int row = 0; row < 3; ++row) {
+                            float& entry = c.rotation.m[col * 4 + row];
+                            entry = std::round(entry);
+                        }
+                    }
                 }
             }
 
@@ -81,6 +99,11 @@ void CubeRenderer::updateAnimation() {
         } else {
             currentAngle = targetAngle * easeInOutCubic(animProgress);
         }
+    }
+
+    // Reset dt anchor when idle so paused intervals never cause a jump on wake-up
+    if (!isAnimating && moveQueue.empty() && !isResettingCamera) {
+        hasLastFrameTime = false;
     }
 }
 
@@ -169,13 +192,6 @@ void CubeRenderer::init() {
 
     glBindVertexArray(0);
 
-    // Initialize default view matrix
-    viewMatrix = Mat4::lookAt(
-            Vec3{2.5f, 2.2f, 3.2f},
-            Vec3{0.0f, 0.0f, 0.0f},
-            Vec3{0.0f, 1.0f, 0.0f}
-            );
-
     // Reset the cube only on first initialization so cubies survive theme switches / EGL recreation
     if (!hasInitializedCube) {
         resetCube();
@@ -183,7 +199,7 @@ void CubeRenderer::init() {
     }
 }
 
-void CubeRenderer::resize(int height, int width) {
+void CubeRenderer::resize(int width, int height) {
     glViewport(0, 0, width, height);
 
     // 45-degree vertical FOV (0.785398 rad) perspective projection
@@ -206,9 +222,9 @@ void CubeRenderer::render() {
     // Convert spherical (yaw, pitch) camera orbit angles at fixed radius into world eye position
     const float radius = 13.5f;
     Vec3 eye = {
-            radius * cos(pitch) * sin(yaw),
-            radius * sin(pitch),
-            radius * cos(pitch) * cos(yaw)
+            radius * std::cos(pitch) * std::sin(yaw),
+            radius * std::sin(pitch),
+            radius * std::cos(pitch) * std::cos(yaw)
     };
 
     viewMatrix = Mat4::lookAt(eye, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f});
@@ -220,7 +236,11 @@ void CubeRenderer::render() {
         const Cubie& cubie = cubies[i];
         if (cubie.x == 0 && cubie.y == 0 && cubie.z == 0) continue;
 
-        Mat4 model = Mat4::translate(cubie.x, cubie.y, cubie.z) * cubie.rotation;
+        Mat4 model = Mat4::translate(
+                static_cast<float>(cubie.x),
+                static_cast<float>(cubie.y),
+                static_cast<float>(cubie.z)
+        ) * cubie.rotation;
         if (isAnimating && isCubeInLayer(cubie, currentMove.axis, currentMove.layer)) {
             model = getRotationMatrix(currentMove.axis, currentAngle) * model;
         }
@@ -248,8 +268,8 @@ void CubeRenderer::onTouchDrag(float dx, float dy) {
     // Cancel any active camera recenter animation as soon as the user drags
     isResettingCamera = false;
 
-    yaw -= dx * sensitivity;
-    pitch += dy * sensitivity;
+    yaw -= dx * SENSITIVITY;
+    pitch += dy * SENSITIVITY;
 
     // Clamp pitch to [-1.4, +1.4] rad (~80 deg) to prevent gimbal flip over the poles
     if (pitch > 1.4f) pitch = 1.4f;
@@ -274,7 +294,7 @@ void CubeRenderer::resetCamera() {
     startYaw = yaw;
     startPitch = pitch;
     // Wrap angular difference into [-pi, pi] so the camera always spins the shortest way back
-    deltaYaw = std::remainder(DEFAULT_YAW - startYaw, 2.0f * M_PI);
+    deltaYaw = std::remainder(DEFAULT_YAW - startYaw, TWO_PI);
 }
 
 

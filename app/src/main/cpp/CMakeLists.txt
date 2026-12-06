@@ -30,6 +30,8 @@ add_library(${CMAKE_PROJECT_NAME} SHARED
         Scrambler.cpp
         native-lib.cpp)
 
+target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -Wall -Wextra)
+
 # Specifies libraries CMake should link to your target library. You
 # can link libraries from various origins, such as libraries defined in this
 # build script, prebuilt third-party libraries, or Android system libraries.

@@ -42,11 +42,13 @@ struct Vec3 {
         return Vec3{cross_x, cross_y, cross_z};
     }
 
-    // Returns unit-length vector in the same direction as v.
+    // Returns unit-length vector in the same direction as v (or zero vector if degenerate).
     static Vec3 normalize(const Vec3& v) {
-        float magnitude = sqrt(dot(v, v));
-
-        return Vec3{v.x/magnitude, v.y/magnitude, v.z/magnitude};
+        float magnitude = std::sqrt(dot(v, v));
+        if (magnitude <= 1e-6f) {
+            return Vec3{0.0f, 0.0f, 0.0f};
+        }
+        return Vec3{v.x / magnitude, v.y / magnitude, v.z / magnitude};
     }
 };
 
@@ -95,33 +97,39 @@ struct Mat4 {
 
     static Mat4 rotateX(float radians) {
         Mat4 res = identity();
+        float c = std::cos(radians);
+        float s = std::sin(radians);
 
-        res.m[5] = cos(radians);
-        res.m[9] = -sin(radians);
-        res.m[6] = sin(radians);
-        res.m[10] = cos(radians);
+        res.m[5] = c;
+        res.m[9] = -s;
+        res.m[6] = s;
+        res.m[10] = c;
 
         return res;
     }
 
     static Mat4 rotateY(float radians) {
         Mat4 res = identity();
+        float c = std::cos(radians);
+        float s = std::sin(radians);
 
-        res.m[0] = cos(radians);
-        res.m[8] = sin(radians);
-        res.m[2] = -sin(radians);
-        res.m[10] = cos(radians);
+        res.m[0] = c;
+        res.m[8] = s;
+        res.m[2] = -s;
+        res.m[10] = c;
 
         return res;
     }
 
     static Mat4 rotateZ(float radians) {
         Mat4 res = identity();
+        float c = std::cos(radians);
+        float s = std::sin(radians);
 
-        res.m[0] = cos(radians);
-        res.m[4] = -sin(radians);
-        res.m[1] = sin(radians);
-        res.m[5] = cos(radians);
+        res.m[0] = c;
+        res.m[4] = -s;
+        res.m[1] = s;
+        res.m[5] = c;
 
         return res;
     }
@@ -134,15 +142,16 @@ struct Mat4 {
     static Mat4 perspective(float fovYRadians, float aspect, float nearZ, float farZ) {
         Mat4 res = identity();
 
-        // Scale factors for X, Y, and non-linear Z mapping
-        float hsf = 1 / (aspect * tanf(fovYRadians/2));
-        float vsf = 1 / tan(fovYRadians/2);
-        float dsf = -1*(farZ + nearZ)/(farZ - nearZ);
-        float dtf = (-2 * farZ * nearZ)/(farZ - nearZ);
+        // Scale factors for X, Y, and non-linear Z mapping (compute tan once)
+        float halfFovTan = std::tan(fovYRadians * 0.5f);
+        float vsf = 1.0f / halfFovTan;
+        float hsf = vsf / aspect;
+        float dsf = -1.0f * (farZ + nearZ) / (farZ - nearZ);
+        float dtf = (-2.0f * farZ * nearZ) / (farZ - nearZ);
 
         // Zero w-row self-term and encode -z into clip w for perspective divide
-        res.m[15] = 0;
-        res.m[11] = -1;
+        res.m[15] = 0.0f;
+        res.m[11] = -1.0f;
 
         res.m[0] = hsf;
         res.m[5] = vsf;
