@@ -66,4 +66,45 @@ class MainActivityTest {
             onView(withId(R.id.btn_new)).check(matches(isDisplayed()))
         }
     }
+
+    @Test
+    fun recenterButton_clickHidesRecenterButton() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            onView(withId(R.id.gl_surface_view)).perform(swipeLeft())
+            Thread.sleep(300)
+            onView(withId(R.id.btn_recenter)).check(matches(isDisplayed()))
+
+            onView(withId(R.id.btn_recenter)).perform(click())
+            Thread.sleep(300)
+            onView(withId(R.id.btn_recenter))
+                .check(matches(withEffectiveVisibility(Visibility.GONE)))
+        }
+    }
+
+    @Test
+    fun speedButton_togglesSpeedDrawerVisibility() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            onView(withId(R.id.speed_drawer))
+                .check(matches(withEffectiveVisibility(Visibility.GONE)))
+
+            onView(withId(R.id.btn_speed)).perform(click())
+            Thread.sleep(300)
+            onView(withId(R.id.speed_drawer)).check(matches(isDisplayed()))
+
+            onView(withId(R.id.btn_speed)).perform(click())
+            Thread.sleep(300)
+            onView(withId(R.id.speed_drawer))
+                .check(matches(withEffectiveVisibility(Visibility.GONE)))
+        }
+    }
+
+    @Test
+    fun playPauseButton_togglesWithoutCrashing() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            onView(withId(R.id.btn_play_pause)).perform(click())
+            Thread.sleep(200)
+            onView(withId(R.id.btn_play_pause)).perform(click())
+            onView(withId(R.id.btn_play_pause)).check(matches(isDisplayed()))
+        }
+    }
 }
